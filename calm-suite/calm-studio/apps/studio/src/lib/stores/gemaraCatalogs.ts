@@ -33,6 +33,33 @@ type RefCoords = Pick<GemaraCatalogRef, 'namespace' | 'catalogId' | 'version'>;
 
 const cache = new Map<string, LoadedCatalog>();
 
+function readEnv(key: string): string | undefined {
+	const env = import.meta.env as unknown as Record<string, string | undefined>;
+	return env[key];
+}
+
+/**
+ * Hub client used for fetching. In dev this is the same-origin `/grc-hub` proxy
+ * path (VITE_GRC_HUB_URL) so the browser dodges the hub's missing CORS; in prod
+ * it's unset and the client falls back to its default (https://hub.grc.store).
+ */
+function fetchClient(): HubClientOptions | undefined {
+	const baseUrl = readEnv('VITE_GRC_HUB_URL');
+	return baseUrl ? { baseUrl } : undefined;
+}
+
+/**
+ * Base used for the persisted provenance citation (the relative proxy path is
+ * not portable). Prefers VITE_GRC_HUB_PUBLIC_URL, else the fetch base when it's
+ * absolute, else the client default.
+ */
+function citationClient(): HubClientOptions | undefined {
+	const pub = readEnv('VITE_GRC_HUB_PUBLIC_URL');
+	if (pub) return { baseUrl: pub };
+	const fetchBase = readEnv('VITE_GRC_HUB_URL');
+	return fetchBase && /^https?:\/\//.test(fetchBase) ? { baseUrl: fetchBase } : undefined;
+}
+
 function refKey(ref: RefCoords): string {
 	return `${ref.namespace}/${ref.catalogId}@${ref.version}`;
 }
@@ -48,7 +75,7 @@ export function clearCatalogCache(): void {
 /** Fetch + parse a catalog version from the grc.store hub (cached). */
 export async function loadFromRef(
 	ref: RefCoords,
-	client?: HubClientOptions
+	client: HubClientOptions | undefined = fetchClient()
 ): Promise<LoadedCatalog> {
 	const key = refKey(ref);
 	const hit = cache.get(key);
@@ -65,7 +92,7 @@ export async function loadFromRef(
 		namespace: ref.namespace,
 		catalogId: ref.catalogId,
 		version: ref.version,
-		hubUrl: catalogVersionUrl(ref.namespace, ref.catalogId, ref.version, client),
+		hubUrl: catalogVersionUrl(ref.namespace, ref.catalogId, ref.version, citationClient()),
 		...(manifestDigest ? { manifestDigest } : {})
 	};
 	const loaded: LoadedCatalog = { ref: fullRef, catalog };
