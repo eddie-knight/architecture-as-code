@@ -86,14 +86,14 @@
 				<path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
 			</svg>
 		</span>
-		<span class="section-label">Decorators</span>
+		<span class="section-label">Custom</span>
 		{#if count > 0}<span class="badge">{count}</span>{/if}
 	</button>
 
 	{#if sectionExpanded}
 		<div class="body">
 			{#if decorators.length === 0}
-				<p class="empty-hint">No decorators</p>
+				<p class="empty-hint">No custom decorators</p>
 			{:else}
 				<div class="link-list">
 					{#each decorators as d (d['unique-id'])}

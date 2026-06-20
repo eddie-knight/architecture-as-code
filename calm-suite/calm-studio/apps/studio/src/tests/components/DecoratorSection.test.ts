@@ -18,7 +18,7 @@ function renderSection(onmutate = vi.fn()) {
 }
 
 const expand = (u: { getByRole: (r: string, o: object) => HTMLElement }) =>
-	fireEvent.click(u.getByRole('button', { name: /decorators/i, expanded: false }));
+	fireEvent.click(u.getByRole('button', { name: /custom/i, expanded: false }));
 
 beforeEach(() => resetModel());
 
@@ -64,6 +64,6 @@ describe('DecoratorSection', () => {
 		});
 		const u = renderSection();
 		await expand(u);
-		expect(u.getByText(/no decorators/i)).toBeTruthy();
+		expect(u.getByText(/no custom decorators/i)).toBeTruthy();
 	});
 });
