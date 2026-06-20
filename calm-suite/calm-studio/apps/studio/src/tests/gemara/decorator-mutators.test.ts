@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: 2026 CalmStudio Contributors
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+	applyFromJson,
+	applyFromCanvas,
+	getModel,
+	upsertDecorator,
+	removeDecorator,
+	decoratorsForElement,
+	resetModel,
+} from '$lib/stores/calmModel.svelte';
+import { calmToFlow } from '$lib/stores/projection';
+import { buildGemaraDecorator, type CalmArchitecture } from '@calmstudio/calm-core';
+
+const ref = { namespace: 'finos', catalogId: 'mara-controls', version: '0.3.0' };
+const control = { id: 'MARA-VS-007', title: 'Vector store tenant isolation' };
+
+const archWithNode: CalmArchitecture = {
+	nodes: [{ 'unique-id': 'vector-store', 'node-type': 'database', name: 'Vector Store', description: 'RAG store' }],
+	relationships: [],
+};
+
+beforeEach(() => resetModel());
+
+describe('decorator mutators', () => {
+	it('upserts and then replaces a decorator by unique-id (idempotent)', () => {
+		applyFromJson(archWithNode);
+		upsertDecorator(buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['vector-store'] }));
+		expect(getModel().decorators).toHaveLength(1);
+
+		// Re-binding the same coordinate replaces, not duplicates.
+		upsertDecorator(
+			buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['vector-store', 'cache'] }),
+		);
+		expect(getModel().decorators).toHaveLength(1);
+		expect(getModel().decorators![0]!['applies-to']).toEqual(['vector-store', 'cache']);
+	});
+
+	it('removeDecorator drops the entry and clears the key when empty', () => {
+		applyFromJson(archWithNode);
+		const d = buildGemaraDecorator({ kind: 'control', catalogRef: ref, control, appliesTo: ['vector-store'] });
+		upsertDecorator(d);
+		expect(getModel().decorators).toHaveLength(1);
+
+		removeDecorator(d['unique-id']);
+		expect(getModel().decorators).toBeUndefined();
+	});
+
+	it('decoratorsForElement filters by applies-to', () => {
+		applyFromJson(archWithNode);
+		upsertDecorator(buildGemaraDecorator({ kind: 'control', catalogRef: ref, control, appliesTo: ['vector-store'] }));
+		upsertDecorator(
+			buildGemaraDecorator({ kind: 'catalog', catalogRef: { ...ref, catalogId: 'ccc-objstor' }, appliesTo: ['object-store'] }),
+		);
+		expect(decoratorsForElement('vector-store')).toHaveLength(1);
+		expect(decoratorsForElement('object-store')).toHaveLength(1);
+		expect(decoratorsForElement('nope')).toHaveLength(0);
+	});
+
+	it('a bound gemara-link decorator survives a canvas round-trip', () => {
+		applyFromJson(archWithNode);
+		upsertDecorator(buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['vector-store'] }));
+
+		const { nodes, edges } = calmToFlow(getModel());
+		applyFromCanvas(nodes, edges);
+
+		expect(
+			getModel().decorators?.some((d) => d['unique-id'] === 'gemara:finos/mara-controls@0.3.0'),
+		).toBe(true);
+	});
+});

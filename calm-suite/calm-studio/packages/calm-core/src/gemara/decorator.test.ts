@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2024 CalmStudio contributors - see NOTICE file
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, it, expect } from 'vitest';
+import {
+  buildGemaraDecorator,
+  gemaraDecoratorUniqueId,
+  GEMARA_DECORATOR_TYPE,
+  type GemaraLinkData,
+} from './decorator.js';
+import type { GemaraCatalogRef, GemaraControl } from './types.js';
+
+const ref: GemaraCatalogRef = {
+  namespace: 'finos',
+  catalogId: 'mara-controls',
+  version: '0.3.0',
+  manifestDigest: 'sha256:abc',
+  hubUrl: 'https://hub.grc.store/v1/catalogs/finos/mara-controls/versions/0.3.0',
+};
+
+const control: GemaraControl = {
+  id: 'MARA-VS-007',
+  title: 'Vector store tenant isolation',
+  description: 'Per-tenant logical isolation of vector data',
+  assessmentRequirements: [{ id: 'MARA-VS-007-AR1', text: 'MUST isolate.' }],
+};
+
+describe('gemaraDecoratorUniqueId', () => {
+  it('is deterministic for a catalog and for a control', () => {
+    expect(gemaraDecoratorUniqueId(ref)).toBe('gemara:finos/mara-controls@0.3.0');
+    expect(gemaraDecoratorUniqueId(ref, 'MARA-VS-007')).toBe('gemara:finos/mara-controls@0.3.0#MARA-VS-007');
+  });
+});
+
+describe('buildGemaraDecorator', () => {
+  it('builds a catalog-level decorator', () => {
+    const d = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['object-store'] });
+    expect(d['unique-id']).toBe('gemara:finos/mara-controls@0.3.0');
+    expect(d.type).toBe(GEMARA_DECORATOR_TYPE);
+    expect(d['applies-to']).toEqual(['object-store']);
+    expect(d.target).toEqual(['architecture.json']);
+
+    const data = d.data as GemaraLinkData;
+    expect(data.kind).toBe('catalog');
+    expect(data.verified).toBe(false);
+    expect(data.source).toBe('grc.store');
+    expect(data.catalog).toEqual({
+      namespace: 'finos',
+      id: 'mara-controls',
+      version: '0.3.0',
+      'manifest-digest': 'sha256:abc',
+      'hub-url': 'https://hub.grc.store/v1/catalogs/finos/mara-controls/versions/0.3.0',
+    });
+    expect(data.control).toBeUndefined();
+  });
+
+  it('builds a control-level decorator with the control coordinate', () => {
+    const d = buildGemaraDecorator({
+      kind: 'control',
+      catalogRef: ref,
+      control,
+      appliesTo: ['vector-store', 'rag-pipeline'],
+    });
+    expect(d['unique-id']).toBe('gemara:finos/mara-controls@0.3.0#MARA-VS-007');
+    expect(d['applies-to']).toEqual(['vector-store', 'rag-pipeline']);
+
+    const data = d.data as GemaraLinkData;
+    expect(data.kind).toBe('control');
+    expect(data.control).toEqual({
+      id: 'MARA-VS-007',
+      name: 'Vector store tenant isolation',
+      description: 'Per-tenant logical isolation of vector data',
+      'assessment-requirements': ['MARA-VS-007-AR1'],
+    });
+  });
+
+  it('honours a verified override and a custom target', () => {
+    const d = buildGemaraDecorator({
+      kind: 'catalog',
+      catalogRef: ref,
+      appliesTo: ['n1'],
+      target: ['my-arch.json'],
+      verified: true,
+    });
+    expect(d.target).toEqual(['my-arch.json']);
+    expect((d.data as GemaraLinkData).verified).toBe(true);
+  });
+
+  it('throws when kind is control but no control is supplied', () => {
+    expect(() => buildGemaraDecorator({ kind: 'control', catalogRef: ref, appliesTo: ['n1'] })).toThrow();
+  });
+
+  it('omits optional catalog fields when the ref lacks them', () => {
+    const bare: GemaraCatalogRef = { namespace: 'acme', catalogId: 'c', version: '1.0.0' };
+    const d = buildGemaraDecorator({ kind: 'catalog', catalogRef: bare, appliesTo: ['n1'] });
+    expect((d.data as GemaraLinkData).catalog).toEqual({ namespace: 'acme', id: 'c', version: '1.0.0' });
+  });
+});

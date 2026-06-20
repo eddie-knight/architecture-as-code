@@ -14,6 +14,7 @@
 	} from '@calmstudio/calm-core';
 	import { updateEdgeProperty, getModel } from '$lib/stores/calmModel.svelte';
 	import ControlsList from './ControlsList.svelte';
+	import GemaraLinks from './GemaraLinks.svelte';
 
 	/**
 	 * Build a nested relationship-type from an anchor (connects-source / container
@@ -305,6 +306,8 @@
 		}}
 		readonly={!onmutate}
 	/>
+
+	<GemaraLinks elementId={relId} {onmutate} />
 </div>
 
 <style>

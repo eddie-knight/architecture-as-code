@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2024 CalmStudio contributors - see NOTICE file
+//
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * Gemara domain types — the subset of the OpenSSF Gemara model that CALM
+ * Studio binds to a CALM architecture via `gemara-link` decorators.
+ *
+ * These are deliberately TOLERANT: the exact Gemara `.cue` field names are
+ * still settling and the public grc.store hub was unavailable when this was
+ * authored, so the parser (parse.ts) accepts several spellings and ignores
+ * unknown fields. Treat these shapes as "what Studio needs", not "the full
+ * Gemara schema".
+ */
+
+/**
+ * A durable coordinate for a published Gemara catalog on grc.store. The
+ * `version` is immutable in grc.store, so `namespace/catalogId@version` is a
+ * stable citation. `hubUrl` is the resolved hub read URL (for provenance
+ * links); `manifestDigest` is the OCI manifest digest the hub reports.
+ */
+export interface GemaraCatalogRef {
+  namespace: string;
+  catalogId: string;
+  version: string;
+  manifestDigest?: string;
+  hubUrl?: string;
+}
+
+/**
+ * A single assessment requirement under a Gemara control. `text` is a
+ * natural-language MUST; the evaluator (e.g. CALMGuard) supplies the check.
+ */
+export interface GemaraAssessmentRequirement {
+  id: string;
+  text?: string;
+  applicability?: string[];
+}
+
+/**
+ * A single Gemara control entry within a control catalog.
+ */
+export interface GemaraControl {
+  id: string;
+  title?: string;
+  description?: string;
+  applicability?: string[];
+  assessmentRequirements?: GemaraAssessmentRequirement[];
+}
+
+/**
+ * A parsed Gemara control catalog — catalog metadata plus its controls.
+ */
+export interface GemaraControlCatalog {
+  metadata: {
+    id?: string;
+    title?: string;
+    version?: string;
+  };
+  controls: GemaraControl[];
+}

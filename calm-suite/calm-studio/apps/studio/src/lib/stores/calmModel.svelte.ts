@@ -16,7 +16,13 @@
  */
 
 import type { Node, Edge } from '@xyflow/svelte';
-import type { CalmArchitecture, CalmInterface, CalmNode, CalmRelationship } from '@calmstudio/calm-core';
+import type {
+	CalmArchitecture,
+	CalmDecorator,
+	CalmInterface,
+	CalmNode,
+	CalmRelationship
+} from '@calmstudio/calm-core';
 import { flowToCalm, variantOf } from '$lib/stores/projection';
 
 // ─── Module-level state ───────────────────────────────────────────────────────
@@ -242,6 +248,44 @@ export function removeCustomMetadata(nodeId: string, key: string): void {
 	};
 }
 
+// ─── Decorator CRUD ───────────────────────────────────────────────────────────
+
+/** Document-level decorators array, never undefined. */
+function decoratorList(): CalmDecorator[] {
+	return model.decorators ?? [];
+}
+
+/** Set the decorators array, dropping the key entirely when empty so a doc
+ * with no decorators doesn't gain a noisy `decorators: []`. */
+function setDecorators(next: CalmDecorator[]): void {
+	if (next.length > 0) {
+		model = { ...model, decorators: next };
+	} else {
+		const { decorators: _omit, ...rest } = model;
+		model = rest;
+	}
+}
+
+/**
+ * Add or replace a decorator by unique-id (idempotent upsert). Re-binding the
+ * same Gemara catalog/control replaces rather than duplicating — mirroring the
+ * AIGF governance overlay's merge.
+ */
+export function upsertDecorator(decorator: CalmDecorator): void {
+	const others = decoratorList().filter((d) => d['unique-id'] !== decorator['unique-id']);
+	setDecorators([...others, decorator]);
+}
+
+/** Remove a decorator by unique-id. */
+export function removeDecorator(uniqueId: string): void {
+	setDecorators(decoratorList().filter((d) => d['unique-id'] !== uniqueId));
+}
+
+/** All decorators whose `applies-to` includes the given element unique-id. */
+export function decoratorsForElement(elementId: string): CalmDecorator[] {
+	return decoratorList().filter((d) => d['applies-to'].includes(elementId));
+}
+
 // ─── Test utilities ───────────────────────────────────────────────────────────
 
 /**
@@ -255,4 +299,4 @@ export function resetModel(): void {
 
 // ─── Type re-exports for convenience ─────────────────────────────────────────
 
-export type { CalmArchitecture, CalmNode, CalmRelationship, CalmInterface };
+export type { CalmArchitecture, CalmDecorator, CalmNode, CalmRelationship, CalmInterface };
