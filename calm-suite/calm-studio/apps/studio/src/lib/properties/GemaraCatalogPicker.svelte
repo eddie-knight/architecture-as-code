@@ -23,20 +23,25 @@
 		buildGemaraDecorator,
 		HubError,
 		type CalmDecorator,
+		type GemaraArtifactKind,
 	} from '@calmstudio/calm-core';
 	import { loadFromRef, loadFromPaste, type LoadedCatalog } from '$lib/stores/gemaraCatalogs';
 
 	let {
 		elementId,
+		artifact,
 		target,
 		onbind,
 		oncancel,
 	}: {
 		elementId: string;
+		artifact: GemaraArtifactKind;
 		target?: string[];
 		onbind: (decorators: CalmDecorator[]) => void;
 		oncancel: () => void;
 	} = $props();
+
+	const heading = $derived(artifact === 'guidance' ? 'Attach Guidance' : 'Attach Requirements');
 
 	type Tab = 'grcstore' | 'paste';
 	let tab = $state<Tab>('grcstore');
@@ -50,20 +55,10 @@
 	let error = $state<string | null>(null);
 	let loaded = $state<LoadedCatalog | null>(null);
 
-	let bindMode = $state<'catalog' | 'controls'>('catalog');
-	let selectedControlIds = $state<Set<string>>(new Set());
-
 	const canFetch = $derived(
 		namespace.trim() !== '' && catalogId.trim() !== '' && version.trim() !== '',
 	);
-	const canBind = $derived(
-		loaded !== null && (bindMode === 'catalog' || selectedControlIds.size > 0),
-	);
-
-	function resetSelection() {
-		bindMode = 'catalog';
-		selectedControlIds = new Set();
-	}
+	const canAttach = $derived(loaded !== null);
 
 	function humanize(e: unknown): string {
 		if (e instanceof HubError) {
@@ -83,7 +78,6 @@
 				catalogId: catalogId.trim(),
 				version: version.trim(),
 			});
-			resetSelection();
 		} catch (e) {
 			error = humanize(e);
 		} finally {
@@ -96,43 +90,23 @@
 		loaded = null;
 		try {
 			loaded = loadFromPaste(pasteText);
-			resetSelection();
 		} catch (e) {
 			error = humanize(e);
 		}
 	}
 
-	function toggleControl(id: string) {
-		const next = new Set(selectedControlIds);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		selectedControlIds = next;
-	}
-
-	function handleBind() {
+	function handleAttach() {
 		if (!loaded) return;
 		const targetOpt = target && target.length > 0 ? { target } : {};
-		const decorators: CalmDecorator[] = [];
-		if (bindMode === 'catalog') {
-			decorators.push(
-				buildGemaraDecorator({ kind: 'catalog', catalogRef: loaded.ref, appliesTo: [elementId], ...targetOpt }),
-			);
-		} else {
-			for (const control of loaded.catalog.controls) {
-				if (selectedControlIds.has(control.id)) {
-					decorators.push(
-						buildGemaraDecorator({
-							kind: 'control',
-							catalogRef: loaded.ref,
-							control,
-							appliesTo: [elementId],
-							...targetOpt,
-						}),
-					);
-				}
-			}
-		}
-		onbind(decorators);
+		onbind([
+			buildGemaraDecorator({
+				artifact,
+				kind: 'catalog',
+				catalogRef: loaded.ref,
+				appliesTo: [elementId],
+				...targetOpt,
+			}),
+		]);
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -149,7 +123,7 @@
 	<button type="button" class="backdrop" aria-label="Dismiss" onclick={oncancel}></button>
 	<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="gemara-picker-title">
 		<div class="header">
-			<h2 id="gemara-picker-title">Bind Gemara controls</h2>
+			<h2 id="gemara-picker-title">{heading}</h2>
 			<button type="button" class="close-btn" onclick={oncancel} aria-label="Close">
 				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
 					<path d="M18 6 6 18M6 6l12 12" stroke-linecap="round" />
@@ -217,39 +191,9 @@
 			{#if loaded}
 				<div class="loaded">
 					<div class="catalog-head">
-						<span class="catalog-title">{loaded.catalog.metadata.title ?? loaded.ref.catalogId}</span>
-						<span class="catalog-coord">{loaded.ref.namespace}/{loaded.ref.catalogId}@{loaded.ref.version}</span>
+						<span class="catalog-title">{loaded.title ?? loaded.ref.catalogId}</span>
+						<span class="catalog-coord">{loaded.ref.namespace ? loaded.ref.namespace + '/' : ''}{loaded.ref.catalogId}@{loaded.ref.version}</span>
 					</div>
-
-					<div class="bind-modes" role="radiogroup" aria-label="What to bind">
-						<label class="radio">
-							<input type="radio" name="bind-mode" value="catalog" checked={bindMode === 'catalog'} onchange={() => (bindMode = 'catalog')} />
-							Bind entire catalog
-						</label>
-						<label class="radio">
-							<input type="radio" name="bind-mode" value="controls" checked={bindMode === 'controls'} onchange={() => (bindMode = 'controls')} />
-							Select controls
-						</label>
-					</div>
-
-					{#if bindMode === 'controls'}
-						<ul class="control-list">
-							{#each loaded.catalog.controls as control (control.id)}
-								<li class="control-row">
-									<label class="control-check">
-										<input
-											type="checkbox"
-											checked={selectedControlIds.has(control.id)}
-											onchange={() => toggleControl(control.id)}
-										/>
-										<span class="control-id">{control.id}</span>
-										{#if control.title}<span class="control-name">{control.title}</span>{/if}
-									</label>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-
 					<p class="unverified">⚠ Signature unverified — fetched client-side without provenance checks.</p>
 				</div>
 			{/if}
@@ -257,7 +201,7 @@
 
 		<div class="footer">
 			<button type="button" class="secondary-btn" onclick={oncancel}>Cancel</button>
-			<button type="button" class="primary-btn" disabled={!canBind} onclick={handleBind}>Bind</button>
+			<button type="button" class="primary-btn" disabled={!canAttach} onclick={handleAttach}>Attach</button>
 		</div>
 	</div>
 </div>
@@ -468,56 +412,6 @@
 		font-size: 11px;
 		font-family: var(--font-mono, monospace);
 		color: var(--color-text-tertiary, #94a3b8);
-	}
-
-	.bind-modes {
-		display: flex;
-		gap: 16px;
-	}
-
-	.radio,
-	.control-check {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 12px;
-		color: var(--color-text-secondary, #475569);
-		cursor: pointer;
-	}
-
-	:global(.dark) .radio,
-	:global(.dark) .control-check {
-		color: #cbd5e1;
-	}
-
-	.control-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		max-height: 200px;
-		overflow-y: auto;
-	}
-
-	.control-id {
-		font-family: var(--font-mono, monospace);
-		font-weight: 600;
-		font-size: 11px;
-		color: var(--color-text-primary, #1e293b);
-	}
-
-	:global(.dark) .control-id {
-		color: #e2e8f0;
-	}
-
-	.control-name {
-		font-size: 11px;
-		color: var(--color-text-tertiary, #94a3b8);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.unverified {

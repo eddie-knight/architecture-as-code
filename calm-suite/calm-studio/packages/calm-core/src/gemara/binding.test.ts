@@ -39,6 +39,19 @@ describe('parseGemaraDecorator', () => {
     expect(link!.verified).toBe(false);
   });
 
+  it('round-trips the artifact kind and a namespace-less catalog', () => {
+    const guidance = buildGemaraDecorator({
+      artifact: 'guidance',
+      kind: 'catalog',
+      catalogRef: { catalogId: 'finos-air', version: '0.2.0' },
+      appliesTo: ['@architecture'],
+    });
+    const link = parseGemaraDecorator(guidance);
+    expect(link!.artifact).toBe('guidance');
+    expect(link!.catalog).toEqual({ id: 'finos-air', version: '0.2.0' });
+    expect(link!.uniqueId).toBe('gemara:finos-air@0.2.0');
+  });
+
   it('returns undefined for a non-gemara decorator', () => {
     const aigf: CalmDecorator = {
       'unique-id': 'x',

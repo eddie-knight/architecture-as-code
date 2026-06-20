@@ -9,6 +9,7 @@
  */
 
 import type { CalmDecorator } from '../types.js';
+import type { GemaraArtifactKind } from './types.js';
 import {
   GEMARA_DECORATOR_TYPE,
   type GemaraCatalogData,
@@ -19,6 +20,7 @@ import {
 /** A normalised, parsed view of a `gemara-link` decorator. */
 export interface GemaraLink {
   uniqueId: string;
+  artifact: GemaraArtifactKind;
   kind: GemaraLinkKind;
   appliesTo: string[];
   catalog: GemaraCatalogData;
@@ -37,15 +39,16 @@ export function isGemaraDecorator(decorator: CalmDecorator): boolean {
 
 function parseCatalog(raw: unknown): GemaraCatalogData | undefined {
   if (!isRecord(raw)) return undefined;
-  const { namespace, id, version } = raw;
-  if (typeof namespace !== 'string' || typeof id !== 'string' || typeof version !== 'string') {
+  const { id, version } = raw;
+  if (typeof id !== 'string' || typeof version !== 'string') {
     return undefined;
   }
+  const namespace = raw['namespace'];
   const digest = raw['manifest-digest'];
   const title = raw['title'];
   const hubUrl = raw['hub-url'];
   return {
-    namespace,
+    ...(typeof namespace === 'string' ? { namespace } : {}),
     id,
     version,
     ...(typeof digest === 'string' ? { 'manifest-digest': digest } : {}),
@@ -89,8 +92,12 @@ export function parseGemaraDecorator(decorator: CalmDecorator): GemaraLink | und
   const control = parseControl(decorator.data['control']);
   if (kind === 'control' && control === undefined) return undefined;
 
+  // Older/hand-authored links may omit `artifact`; default to requirements.
+  const artifact: GemaraArtifactKind = decorator.data['artifact'] === 'guidance' ? 'guidance' : 'requirements';
+
   return {
     uniqueId: decorator['unique-id'],
+    artifact,
     kind,
     appliesTo: decorator['applies-to'],
     catalog,

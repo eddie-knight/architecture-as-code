@@ -15,7 +15,7 @@
  */
 
 import type { CalmDecorator } from '../types.js';
-import type { GemaraCatalogRef, GemaraControl } from './types.js';
+import type { GemaraArtifactKind, GemaraCatalogRef, GemaraControl } from './types.js';
 
 /** The `type` discriminator carried by every Gemara-link decorator. */
 export const GEMARA_DECORATOR_TYPE = 'gemara-link';
@@ -35,7 +35,7 @@ const DEFAULT_TARGET = 'architecture.json';
 export type GemaraLinkKind = 'catalog' | 'control';
 
 export type GemaraCatalogData = {
-  namespace: string;
+  namespace?: string;
   id: string;
   version: string;
   'manifest-digest'?: string;
@@ -51,6 +51,8 @@ export type GemaraControlData = {
 };
 
 export type GemaraLinkData = {
+  /** Which kind of Gemara artifact is attached (control catalog vs guidance). */
+  artifact: GemaraArtifactKind;
   kind: GemaraLinkKind;
   catalog: GemaraCatalogData;
   control?: GemaraControlData;
@@ -61,6 +63,8 @@ export type GemaraLinkData = {
 };
 
 export interface BuildGemaraDecoratorInput {
+  /** Defaults to 'requirements' (a control catalog). */
+  artifact?: GemaraArtifactKind;
   kind: GemaraLinkKind;
   catalogRef: GemaraCatalogRef;
   /** Required when `kind === 'control'`. */
@@ -73,15 +77,17 @@ export interface BuildGemaraDecoratorInput {
   verified?: boolean;
 }
 
-/** Deterministic decorator unique-id from a catalog ref (+ optional control). */
+/** Deterministic decorator unique-id from a catalog ref (+ optional control).
+ * The namespace segment is omitted when the ref has no namespace (pasted). */
 export function gemaraDecoratorUniqueId(ref: GemaraCatalogRef, controlId?: string): string {
-  const base = `gemara:${ref.namespace}/${ref.catalogId}@${ref.version}`;
+  const ns = ref.namespace ? `${ref.namespace}/` : '';
+  const base = `gemara:${ns}${ref.catalogId}@${ref.version}`;
   return controlId ? `${base}#${controlId}` : base;
 }
 
 function buildCatalogData(ref: GemaraCatalogRef): GemaraCatalogData {
   return {
-    namespace: ref.namespace,
+    ...(ref.namespace !== undefined ? { namespace: ref.namespace } : {}),
     id: ref.catalogId,
     version: ref.version,
     ...(ref.manifestDigest !== undefined ? { 'manifest-digest': ref.manifestDigest } : {}),
@@ -112,6 +118,7 @@ export function buildGemaraDecorator(input: BuildGemaraDecoratorInput): CalmDeco
   const controlId = input.kind === 'control' ? input.control?.id : undefined;
 
   const data: GemaraLinkData = {
+    artifact: input.artifact ?? 'requirements',
     kind: input.kind,
     catalog,
     ...(input.control !== undefined ? { control: buildControlData(input.control) } : {}),

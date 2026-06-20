@@ -2,24 +2,33 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <!--
-  GemaraLinks.svelte — "Gemara links" inspector section for a node or
-  relationship. Lists the `gemara-link` decorators bound to this element as
-  first-class cards (catalog / control coordinate, provenance link, unverified
-  badge) and hosts the "Bind from grc.store" picker.
+  CatalogAttachSection.svelte — a foldable inspector section for attaching a
+  Gemara catalog (Requirements = control catalog, or Guidance = guidance
+  catalog) to an element. Lists the attached catalogs as first-class cards and
+  opens the catalog picker (grc.store + Paste) to attach more.
 
-  Decorators are document-level; this reads/writes them through the calmModel
-  store (decorators survive the canvas round-trip), filtered by applies-to.
+  Attachments are `gemara-link` decorators filtered by `data.artifact`, scoped to
+  the element via `applies-to`.
 -->
 <script lang="ts">
-	import { gemaraLinksForElement, mergeDecoratorAppliesTo, type CalmDecorator } from '@calmstudio/calm-core';
+	import {
+		gemaraLinksForElement,
+		mergeDecoratorAppliesTo,
+		type CalmDecorator,
+		type GemaraArtifactKind,
+	} from '@calmstudio/calm-core';
 	import { getModel, upsertDecorator, removeDecoratorFromElement } from '$lib/stores/calmModel.svelte';
 	import GemaraCatalogPicker from './GemaraCatalogPicker.svelte';
 
 	let {
 		elementId,
+		artifact,
+		label,
 		onmutate,
 	}: {
 		elementId: string;
+		artifact: GemaraArtifactKind;
+		label: string;
 		onmutate?: () => void;
 	} = $props();
 
@@ -28,21 +37,17 @@
 	let sectionExpanded = $state(false);
 	let pickerOpen = $state(false);
 
-	const links = $derived(gemaraLinksForElement(getModel().decorators, elementId));
+	const links = $derived(
+		gemaraLinksForElement(getModel().decorators, elementId).filter((l) => l.artifact === artifact),
+	);
 	const count = $derived(links.length);
-
-	function toggleSection() {
-		sectionExpanded = !sectionExpanded;
-	}
 
 	function handleRemove(uniqueId: string) {
 		removeDecoratorFromElement(uniqueId, elementId);
 		onmutate?.();
 	}
 
-	function handleBound(decorators: CalmDecorator[]) {
-		// Merge into any existing decorator with the same coordinate so binding the
-		// same catalog/control to another element accumulates targets, not overwrites.
+	function handleAttached(decorators: CalmDecorator[]) {
 		const existing = getModel().decorators ?? [];
 		for (const d of decorators) {
 			const prior = existing.find((e) => e['unique-id'] === d['unique-id']);
@@ -54,38 +59,32 @@
 </script>
 
 <div class="section">
-	<button type="button" class="section-toggle" onclick={toggleSection} aria-expanded={sectionExpanded}>
+	<button type="button" class="section-toggle" onclick={() => (sectionExpanded = !sectionExpanded)} aria-expanded={sectionExpanded}>
 		<span class="chevron" class:open={sectionExpanded}>
 			<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
 				<path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
 			</svg>
 		</span>
-		<span class="section-label">Gemara links</span>
-		{#if count > 0}
-			<span class="badge">{count}</span>
-		{/if}
+		<span class="section-label">{label}</span>
+		{#if count > 0}<span class="badge">{count}</span>{/if}
 	</button>
 
 	{#if sectionExpanded}
 		<div class="body">
 			{#if links.length === 0}
-				<p class="empty-hint">No Gemara controls bound</p>
+				<p class="empty-hint">Nothing attached</p>
 			{:else}
 				<div class="link-list">
 					{#each links as link (link.uniqueId)}
 						<div class="link-card">
 							<div class="link-main">
 								<div class="link-top">
-									<span class="kind-pill" class:control={link.kind === 'control'}>{link.kind}</span>
-									<span class="link-id">{link.control ? link.control.id : link.catalog.id}</span>
+									<span class="link-id">{link.catalog.title ?? link.catalog.id}</span>
 									{#if !link.verified}
 										<span class="unverified-pill" title="Fetched client-side without provenance verification">unverified</span>
 									{/if}
 								</div>
-								{#if link.control?.name}
-									<span class="link-name">{link.control.name}</span>
-								{/if}
-								<span class="link-coord">{link.catalog.namespace}/{link.catalog.id}@{link.catalog.version}</span>
+								<span class="link-coord">{link.catalog.namespace ? link.catalog.namespace + '/' : ''}{link.catalog.id}@{link.catalog.version}</span>
 							</div>
 							<div class="link-actions">
 								{#if link.catalog['hub-url']}
@@ -105,13 +104,7 @@
 									</a>
 								{/if}
 								{#if !readonly}
-									<button
-										type="button"
-										class="remove-btn"
-										onclick={() => handleRemove(link.uniqueId)}
-										aria-label="Remove Gemara link {link.uniqueId}"
-										title="Remove"
-									>
+									<button type="button" class="remove-btn" onclick={() => handleRemove(link.uniqueId)} aria-label="Remove {label} {link.catalog.id}" title="Remove">
 										<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
 											<path d="M18 6 6 18M6 6l12 12" stroke-linecap="round" />
 										</svg>
@@ -129,7 +122,7 @@
 						<line x1="12" y1="5" x2="12" y2="19" />
 						<line x1="5" y1="12" x2="19" y2="12" />
 					</svg>
-					Bind from grc.store
+					Attach {label}
 				</button>
 			{/if}
 		</div>
@@ -137,7 +130,7 @@
 </div>
 
 {#if pickerOpen}
-	<GemaraCatalogPicker {elementId} onbind={handleBound} oncancel={() => (pickerOpen = false)} />
+	<GemaraCatalogPicker {elementId} {artifact} onbind={handleAttached} oncancel={() => (pickerOpen = false)} />
 {/if}
 
 <style>
@@ -252,26 +245,9 @@
 		gap: 6px;
 	}
 
-	.kind-pill {
-		font-size: 9px;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		padding: 1px 5px;
-		border-radius: 4px;
-		background: rgba(99, 102, 241, 0.12);
-		color: var(--color-accent, #6366f1);
-	}
-
-	.kind-pill.control {
-		background: rgba(16, 185, 129, 0.14);
-		color: #059669;
-	}
-
 	.link-id {
 		font-size: 11px;
 		font-weight: 600;
-		font-family: var(--font-mono, monospace);
 		color: var(--color-text-primary, #1e293b);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -294,14 +270,6 @@
 	:global(.dark) .unverified-pill {
 		color: #fbbf24;
 		background: rgba(251, 191, 36, 0.12);
-	}
-
-	.link-name {
-		font-size: 11px;
-		color: var(--color-text-secondary, #64748b);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.link-coord {

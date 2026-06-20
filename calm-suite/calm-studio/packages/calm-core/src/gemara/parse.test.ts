@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import { parseControlCatalog, GemaraParseError } from './parse.js';
+import { parseControlCatalog, parseCatalogMetadata, GemaraParseError } from './parse.js';
 import { maraControlsCatalog } from './__fixtures__/mara-controls.js';
 
 describe('parseControlCatalog', () => {
@@ -109,5 +109,26 @@ describe('parseControlCatalog', () => {
     expect(() => parseControlCatalog({ metadata: { id: 'empty' }, controls: [] })).toThrow(
       /no controls/,
     );
+  });
+});
+
+describe('parseCatalogMetadata', () => {
+  it('extracts metadata without requiring controls (works for guidance catalogs)', () => {
+    // A guidance catalog has guidelines, not controls — metadata parse must still work.
+    const md = parseCatalogMetadata({
+      title: 'AI Governance Framework',
+      metadata: { id: 'finos-air', version: '0.2.0', type: 'GuidanceCatalog' },
+      guidelines: [{ id: 'AIR-RC-001' }],
+    });
+    expect(md).toEqual({ id: 'finos-air', title: 'AI Governance Framework', version: '0.2.0' });
+  });
+
+  it('parses a JSON string and reads a top-level title', () => {
+    const md = parseCatalogMetadata('{"title":"OSPS","metadata":{"id":"osps-baseline","version":"v2025.10"}}');
+    expect(md).toEqual({ id: 'osps-baseline', title: 'OSPS', version: 'v2025.10' });
+  });
+
+  it('throws when the input is not a recognisable catalog (no id or title)', () => {
+    expect(() => parseCatalogMetadata({ foo: 'bar' })).toThrow(GemaraParseError);
   });
 });

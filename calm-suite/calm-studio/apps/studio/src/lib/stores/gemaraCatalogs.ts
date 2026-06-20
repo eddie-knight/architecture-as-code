@@ -17,18 +17,17 @@
 
 import {
 	catalogVersionUrl,
-	getCatalogVersion,
-	parseControlCatalog,
+	getCatalog,
+	parseCatalogMetadata,
 	GemaraParseError,
 	type GemaraCatalogRef,
-	type GemaraControlCatalog,
 	type HubClientOptions
 } from '@calmstudio/calm-core';
 import { parse as parseYaml } from 'yaml';
 
 export interface LoadedCatalog {
 	ref: GemaraCatalogRef;
-	catalog: GemaraControlCatalog;
+	title?: string;
 }
 
 type RefCoords = Pick<GemaraCatalogRef, 'namespace' | 'catalogId' | 'version'>;
@@ -63,7 +62,7 @@ function citationClient(): HubClientOptions | undefined {
 }
 
 function refKey(ref: RefCoords): string {
-	return `${ref.namespace}/${ref.catalogId}@${ref.version}`;
+	return `${ref.namespace ? ref.namespace + '/' : ''}${ref.catalogId}@${ref.version}`;
 }
 
 export function getCachedCatalog(ref: RefCoords): LoadedCatalog | undefined {
@@ -74,45 +73,51 @@ export function clearCatalogCache(): void {
 	cache.clear();
 }
 
-/** Fetch + parse a catalog version from the grc.store hub (cached). */
+/**
+ * Resolve a catalog's metadata from the grc.store hub for a whole-catalog
+ * attach (cached). Uses the catalog DETAIL endpoint (title + releases) rather
+ * than the version body — it's lighter and avoids the body's `registry_fetch`
+ * failures, and a whole-catalog attach only needs metadata.
+ */
 export async function loadFromRef(
-	ref: RefCoords,
+	ref: { namespace: string; catalogId: string; version: string },
 	client: HubClientOptions | undefined = fetchClient()
 ): Promise<LoadedCatalog> {
 	const key = refKey(ref);
 	const hit = cache.get(key);
 	if (hit) return hit;
 
-	const { body, manifestDigest } = await getCatalogVersion(
-		ref.namespace,
-		ref.catalogId,
-		ref.version,
-		client
-	);
-	const catalog = parseControlCatalog(body);
+	const detail = await getCatalog(ref.namespace, ref.catalogId, client);
+	const release = detail.releases.find((r) => r.version === ref.version);
+	if (!release) {
+		throw new Error(`No version "${ref.version}" published for ${ref.namespace}/${ref.catalogId}`);
+	}
 	const fullRef: GemaraCatalogRef = {
 		namespace: ref.namespace,
 		catalogId: ref.catalogId,
 		version: ref.version,
 		hubUrl: catalogVersionUrl(ref.namespace, ref.catalogId, ref.version, citationClient()),
-		...(manifestDigest ? { manifestDigest } : {})
+		...(release.manifest_digest ? { manifestDigest: release.manifest_digest } : {})
 	};
-	const loaded: LoadedCatalog = { ref: fullRef, catalog };
+	const loaded: LoadedCatalog = {
+		ref: fullRef,
+		...(detail.title ? { title: detail.title } : {})
+	};
 	cache.set(key, loaded);
 	return loaded;
 }
 
 /**
- * Parse a pasted catalog (JSON). Coordinates are taken from a hint where given,
- * else derived from the catalog's own metadata. Used when the hub is
- * unavailable or cross-origin reads are blocked.
+ * Parse a pasted catalog's metadata. Coordinates come from a hint where given,
+ * else the catalog's own metadata; namespace is left absent when none is given
+ * (the binding's "unverified" status conveys the lack of a trusted source).
+ * Gemara catalogs are YAML by default (e.g. from `grcli unpack`); YAML is a JSON
+ * superset, so this accepts both.
  */
 export function loadFromPaste(
 	text: string,
 	refHint: Partial<RefCoords> = {}
 ): LoadedCatalog {
-	// Gemara catalogs are YAML by default (e.g. from `grcli unpack`); the hub
-	// serves JSON. YAML is a JSON superset, so parsing as YAML accepts both.
 	let doc: unknown;
 	try {
 		doc = parseYaml(text);
@@ -121,13 +126,13 @@ export function loadFromPaste(
 			'Could not parse catalog as YAML or JSON: ' + (e instanceof Error ? e.message : String(e))
 		);
 	}
-	const catalog = parseControlCatalog(doc);
+	const md = parseCatalogMetadata(doc);
 	const ref: GemaraCatalogRef = {
-		namespace: refHint.namespace ?? 'pasted',
-		catalogId: refHint.catalogId ?? catalog.metadata.id ?? 'catalog',
-		version: refHint.version ?? catalog.metadata.version ?? '0.0.0'
+		...(refHint.namespace ? { namespace: refHint.namespace } : {}),
+		catalogId: refHint.catalogId ?? md.id ?? 'catalog',
+		version: refHint.version ?? md.version ?? 'unversioned'
 	};
-	const loaded: LoadedCatalog = { ref, catalog };
+	const loaded: LoadedCatalog = { ref, ...(md.title ? { title: md.title } : {}) };
 	cache.set(refKey(ref), loaded);
 	return loaded;
 }

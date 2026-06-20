@@ -16,7 +16,7 @@
 	import { updateNodeProperty } from '$lib/stores/calmModel.svelte';
 	import InterfaceList from './InterfaceList.svelte';
 	import ControlsList from './ControlsList.svelte';
-	import GemaraLinks from './GemaraLinks.svelte';
+	import GemaraSections from './GemaraSections.svelte';
 	import CustomMetadata from './CustomMetadata.svelte';
 
 	let {
@@ -245,7 +245,7 @@
 		readonly={!onmutate}
 	/>
 
-	<GemaraLinks elementId={String(node.data.calmId)} {onmutate} />
+	<GemaraSections elementId={String(node.data.calmId)} {onmutate} />
 
 	<!-- Custom metadata section -->
 	<CustomMetadata nodeId={node.data?.calmId} metadata={node.data?.customMetadata ?? {}} {onmutate} />

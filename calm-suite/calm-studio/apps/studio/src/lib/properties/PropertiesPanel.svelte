@@ -16,7 +16,7 @@
 	import type { Node, Edge } from '@xyflow/svelte';
 	import NodeProperties from './NodeProperties.svelte';
 	import EdgeProperties from './EdgeProperties.svelte';
-	import GemaraLinks from './GemaraLinks.svelte';
+	import GemaraSections from './GemaraSections.svelte';
 	import GovernancePanel from '$lib/governance/GovernancePanel.svelte';
 	import { isAINode, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 
@@ -149,7 +149,7 @@
 				<span class="arch-title">Architecture</span>
 				<span class="arch-subtitle">Bindings that apply to the whole document</span>
 			</div>
-			<GemaraLinks elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />
+			<GemaraSections elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />
 		</div>
 	{/if}
 </aside>

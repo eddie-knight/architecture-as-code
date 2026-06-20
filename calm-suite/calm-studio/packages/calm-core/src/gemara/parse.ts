@@ -13,6 +13,7 @@
 
 import type {
   GemaraAssessmentRequirement,
+  GemaraCatalogMetadata,
   GemaraControl,
   GemaraControlCatalog,
 } from './types.js';
@@ -144,5 +145,40 @@ export function parseControlCatalog(input: unknown): GemaraControlCatalog {
       ...(version !== undefined ? { version } : {}),
     },
     controls,
+  };
+}
+
+/**
+ * Extract just the catalog metadata (id, title, version) — all a whole-catalog
+ * attach needs. Unlike parseControlCatalog this does NOT require a `controls`
+ * array, so it works for guidance catalogs (which carry `guidelines`) as well as
+ * control catalogs. Throws only when the input isn't a recognisable catalog.
+ */
+export function parseCatalogMetadata(input: unknown): GemaraCatalogMetadata {
+  let value: unknown = input;
+  if (typeof input === 'string') {
+    try {
+      value = JSON.parse(input);
+    } catch {
+      throw new GemaraParseError('Catalog is not valid JSON');
+    }
+  }
+  if (!isRecord(value)) {
+    throw new GemaraParseError('Catalog must be a JSON object');
+  }
+
+  const metaRaw = isRecord(value['metadata']) ? value['metadata'] : value;
+  const id = pickString(metaRaw, 'id', 'catalog-id', 'catalogId');
+  const title = pickString(metaRaw, 'title', 'name') ?? pickString(value, 'title', 'name');
+  const version = pickString(metaRaw, 'version');
+
+  if (id === undefined && title === undefined) {
+    throw new GemaraParseError('Not a recognisable Gemara catalog (no id or title)');
+  }
+
+  return {
+    ...(id !== undefined ? { id } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(version !== undefined ? { version } : {}),
   };
 }

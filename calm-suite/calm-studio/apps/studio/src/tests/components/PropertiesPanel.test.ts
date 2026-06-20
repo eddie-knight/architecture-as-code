@@ -12,12 +12,14 @@ const ccc = { namespace: 'finos', catalogId: 'ccc-marefarch-controls', version: 
 beforeEach(() => resetModel());
 
 describe('PropertiesPanel architecture surface', () => {
-	it('shows the Architecture panel with a Gemara links section when nothing is selected', () => {
+	it('shows the Architecture panel with the three governance sections when nothing is selected', () => {
 		const utils = render(PropertiesPanel, {
 			props: { selectedNode: null, selectedEdge: null, onmutate: vi.fn() },
 		});
 		expect(utils.getByText('Architecture')).toBeTruthy();
-		expect(utils.getByRole('button', { name: /gemara links/i })).toBeTruthy();
+		expect(utils.getByRole('button', { name: /requirements/i, expanded: false })).toBeTruthy();
+		expect(utils.getByRole('button', { name: /guidance/i, expanded: false })).toBeTruthy();
+		expect(utils.getByRole('button', { name: /decorators/i, expanded: false })).toBeTruthy();
 	});
 
 	it('lists an architecture-scoped binding in the Architecture panel', () => {

@@ -20,11 +20,28 @@
  * links); `manifestDigest` is the OCI manifest digest the hub reports.
  */
 export interface GemaraCatalogRef {
-  namespace: string;
+  /** Publisher namespace. Absent for pasted catalogs that carry no namespace —
+   * the binding's "unverified" status conveys the lack of a trusted source. */
+  namespace?: string;
   catalogId: string;
   version: string;
   manifestDigest?: string;
   hubUrl?: string;
+}
+
+/**
+ * Which kind of Gemara artifact a binding attaches:
+ * - `requirements` — a control catalog (the term "control" is avoided in the UI
+ *   because CALM `controls` is a different, overloaded concept).
+ * - `guidance` — a guidance catalog (e.g. the AI Governance Framework).
+ */
+export type GemaraArtifactKind = 'guidance' | 'requirements';
+
+/** Lightweight catalog metadata — all that a whole-catalog attach needs. */
+export interface GemaraCatalogMetadata {
+  id?: string;
+  title?: string;
+  version?: string;
 }
 
 /**

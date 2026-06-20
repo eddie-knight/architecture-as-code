@@ -105,6 +105,24 @@ describe('buildGemaraDecorator', () => {
   });
 });
 
+describe('artifact + optional namespace', () => {
+  const noNs: GemaraCatalogRef = { catalogId: 'CCC.MARefArch.CN', version: 'dev' };
+
+  it('defaults artifact to requirements and tags guidance when asked', () => {
+    const req = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n1'] });
+    expect((req.data as GemaraLinkData).artifact).toBe('requirements');
+    const gui = buildGemaraDecorator({ artifact: 'guidance', kind: 'catalog', catalogRef: ref, appliesTo: ['n1'] });
+    expect((gui.data as GemaraLinkData).artifact).toBe('guidance');
+  });
+
+  it('omits the namespace segment from the unique-id and data when absent', () => {
+    expect(gemaraDecoratorUniqueId(noNs)).toBe('gemara:CCC.MARefArch.CN@dev');
+    const d = buildGemaraDecorator({ kind: 'catalog', catalogRef: noNs, appliesTo: ['n1'] });
+    expect(d['unique-id']).toBe('gemara:CCC.MARefArch.CN@dev');
+    expect((d.data as GemaraLinkData).catalog).toEqual({ id: 'CCC.MARefArch.CN', version: 'dev' });
+  });
+});
+
 describe('mergeDecoratorAppliesTo', () => {
   it('returns the incoming decorator when there is no existing one', () => {
     const incoming = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n1'] });
