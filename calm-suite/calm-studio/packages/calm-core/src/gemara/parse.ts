@@ -127,7 +127,9 @@ export function parseControlCatalog(input: unknown): GemaraControlCatalog {
 
   const metaRaw = isRecord(value['metadata']) ? value['metadata'] : value;
   const id = pickString(metaRaw, 'id', 'catalog-id', 'catalogId');
-  const title = pickString(metaRaw, 'title', 'name');
+  // Real catalogs (e.g. OSPS, CCC) carry the catalog title at the top level, not
+  // inside metadata — fall back to it when metadata has no title.
+  const title = pickString(metaRaw, 'title', 'name') ?? pickString(value, 'title', 'name');
   const version = pickString(metaRaw, 'version');
 
   const controls = extractControls(value['controls']);
