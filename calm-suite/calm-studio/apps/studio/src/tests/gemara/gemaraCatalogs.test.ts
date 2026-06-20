@@ -48,6 +48,20 @@ describe('gemaraCatalogs store', () => {
 		expect(loaded.catalog.controls).toHaveLength(1);
 	});
 
+	it('loadFromPaste parses YAML (the grcli unpack format)', () => {
+		const yaml = [
+			'metadata:',
+			'  id: mara-controls',
+			'  version: 0.3.0',
+			'controls:',
+			'  - id: MARA-VS-007',
+			'    title: Vector store tenant isolation',
+		].join('\n');
+		const loaded = loadFromPaste(yaml);
+		expect(loaded.ref.catalogId).toBe('mara-controls');
+		expect(loaded.catalog.controls[0]!.id).toBe('MARA-VS-007');
+	});
+
 	it('loadFromPaste honours coordinate hints', () => {
 		const loaded = loadFromPaste(JSON.stringify(body), { namespace: 'acme' });
 		expect(loaded.ref.namespace).toBe('acme');

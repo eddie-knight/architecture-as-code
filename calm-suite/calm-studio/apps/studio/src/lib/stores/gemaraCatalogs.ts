@@ -19,10 +19,12 @@ import {
 	catalogVersionUrl,
 	getCatalogVersion,
 	parseControlCatalog,
+	GemaraParseError,
 	type GemaraCatalogRef,
 	type GemaraControlCatalog,
 	type HubClientOptions
 } from '@calmstudio/calm-core';
+import { parse as parseYaml } from 'yaml';
 
 export interface LoadedCatalog {
 	ref: GemaraCatalogRef;
@@ -109,7 +111,17 @@ export function loadFromPaste(
 	text: string,
 	refHint: Partial<RefCoords> = {}
 ): LoadedCatalog {
-	const catalog = parseControlCatalog(text);
+	// Gemara catalogs are YAML by default (e.g. from `grcli unpack`); the hub
+	// serves JSON. YAML is a JSON superset, so parsing as YAML accepts both.
+	let doc: unknown;
+	try {
+		doc = parseYaml(text);
+	} catch (e) {
+		throw new GemaraParseError(
+			'Could not parse catalog as YAML or JSON: ' + (e instanceof Error ? e.message : String(e))
+		);
+	}
+	const catalog = parseControlCatalog(doc);
 	const ref: GemaraCatalogRef = {
 		namespace: refHint.namespace ?? 'pasted',
 		catalogId: refHint.catalogId ?? catalog.metadata.id ?? 'catalog',

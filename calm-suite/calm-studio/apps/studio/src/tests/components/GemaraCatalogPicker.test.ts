@@ -22,7 +22,7 @@ function renderPicker(overrides: Partial<{ onbind: () => void; oncancel: () => v
 
 async function pasteAndParse(utils: ReturnType<typeof renderPicker>) {
 	await fireEvent.click(utils.getByRole('tab', { name: 'Paste' }));
-	await fireEvent.input(utils.getByLabelText(/catalog json/i), {
+	await fireEvent.input(utils.getByLabelText(/catalog source/i), {
 		target: { value: JSON.stringify(body) },
 	});
 	await fireEvent.click(utils.getByRole('button', { name: 'Parse' }));
@@ -73,10 +73,33 @@ describe('GemaraCatalogPicker', () => {
 		});
 	});
 
-	it('shows a parse error for invalid JSON', async () => {
+	it('accepts a pasted YAML catalog (the grcli unpack format)', async () => {
+		const onbind = vi.fn();
+		const utils = renderPicker({ onbind });
+		const yaml = [
+			'metadata:',
+			'  id: mara-controls',
+			'  version: 0.3.0',
+			'  title: MARA Controls',
+			'controls:',
+			'  - id: MARA-VS-007',
+			'    title: Vector store tenant isolation',
+		].join('\n');
+		await fireEvent.click(utils.getByRole('tab', { name: 'Paste' }));
+		await fireEvent.input(utils.getByLabelText(/catalog source/i), { target: { value: yaml } });
+		await fireEvent.click(utils.getByRole('button', { name: 'Parse' }));
+
+		expect(utils.getByText('MARA Controls')).toBeTruthy();
+		await fireEvent.click(utils.getByRole('button', { name: 'Bind' }));
+		expect(onbind.mock.calls[0]![0][0]).toMatchObject({
+			'unique-id': 'gemara:pasted/mara-controls@0.3.0',
+		});
+	});
+
+	it('shows a parse error for input that is neither valid YAML nor JSON', async () => {
 		const utils = renderPicker();
 		await fireEvent.click(utils.getByRole('tab', { name: 'Paste' }));
-		await fireEvent.input(utils.getByLabelText(/catalog json/i), { target: { value: '{not json' } });
+		await fireEvent.input(utils.getByLabelText(/catalog source/i), { target: { value: '{not: valid: yaml' } });
 		await fireEvent.click(utils.getByRole('button', { name: 'Parse' }));
 		expect(utils.getByRole('alert')).toBeTruthy();
 	});

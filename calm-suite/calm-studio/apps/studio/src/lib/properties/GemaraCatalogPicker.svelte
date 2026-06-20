@@ -201,8 +201,8 @@
 						class="paste-area"
 						rows={8}
 						bind:value={pasteText}
-						placeholder="Paste a Gemara control catalog (JSON)…"
-						aria-label="Catalog JSON"
+						placeholder="Paste a Gemara control catalog (YAML or JSON)…"
+						aria-label="Catalog source"
 					></textarea>
 					<button type="button" class="primary-btn" disabled={pasteText.trim() === ''} onclick={handleParse}>
 						Parse
