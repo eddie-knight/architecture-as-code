@@ -281,6 +281,23 @@ export function removeDecorator(uniqueId: string): void {
 	setDecorators(decoratorList().filter((d) => d['unique-id'] !== uniqueId));
 }
 
+/**
+ * Remove a single element from a decorator's `applies-to`; delete the decorator
+ * entirely when no targets remain. Unbinds a Gemara link from one element
+ * without affecting the same binding on other elements.
+ */
+export function removeDecoratorFromElement(uniqueId: string, elementId: string): void {
+	const list = decoratorList();
+	const target = list.find((d) => d['unique-id'] === uniqueId);
+	if (!target) return;
+	const nextApplies = target['applies-to'].filter((id) => id !== elementId);
+	if (nextApplies.length === 0) {
+		setDecorators(list.filter((d) => d['unique-id'] !== uniqueId));
+	} else {
+		upsertDecorator({ ...target, 'applies-to': nextApplies });
+	}
+}
+
 /** All decorators whose `applies-to` includes the given element unique-id. */
 export function decoratorsForElement(elementId: string): CalmDecorator[] {
 	return decoratorList().filter((d) => d['applies-to'].includes(elementId));

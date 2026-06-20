@@ -9,11 +9,16 @@ import {
 	getModel,
 	upsertDecorator,
 	removeDecorator,
+	removeDecoratorFromElement,
 	decoratorsForElement,
 	resetModel,
 } from '$lib/stores/calmModel.svelte';
 import { calmToFlow } from '$lib/stores/projection';
-import { buildGemaraDecorator, type CalmArchitecture } from '@calmstudio/calm-core';
+import {
+	buildGemaraDecorator,
+	GEMARA_ARCHITECTURE_SCOPE,
+	type CalmArchitecture,
+} from '@calmstudio/calm-core';
 
 const ref = { namespace: 'finos', catalogId: 'mara-controls', version: '0.3.0' };
 const control = { id: 'MARA-VS-007', title: 'Vector store tenant isolation' };
@@ -58,6 +63,26 @@ describe('decorator mutators', () => {
 		expect(decoratorsForElement('vector-store')).toHaveLength(1);
 		expect(decoratorsForElement('object-store')).toHaveLength(1);
 		expect(decoratorsForElement('nope')).toHaveLength(0);
+	});
+
+	it('removeDecoratorFromElement unbinds one element and keeps the rest', () => {
+		applyFromJson(archWithNode);
+		// One decorator bound to two elements (a node and the whole architecture).
+		upsertDecorator(
+			buildGemaraDecorator({
+				kind: 'catalog',
+				catalogRef: ref,
+				appliesTo: ['vector-store', GEMARA_ARCHITECTURE_SCOPE],
+			}),
+		);
+		const id = 'gemara:finos/mara-controls@0.3.0';
+
+		removeDecoratorFromElement(id, 'vector-store');
+		expect(getModel().decorators).toHaveLength(1);
+		expect(getModel().decorators![0]!['applies-to']).toEqual([GEMARA_ARCHITECTURE_SCOPE]);
+
+		removeDecoratorFromElement(id, GEMARA_ARCHITECTURE_SCOPE);
+		expect(getModel().decorators).toBeUndefined();
 	});
 
 	it('a bound gemara-link decorator survives a canvas round-trip', () => {

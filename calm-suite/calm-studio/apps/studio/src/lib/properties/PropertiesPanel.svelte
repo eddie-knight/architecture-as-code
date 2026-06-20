@@ -16,8 +16,9 @@
 	import type { Node, Edge } from '@xyflow/svelte';
 	import NodeProperties from './NodeProperties.svelte';
 	import EdgeProperties from './EdgeProperties.svelte';
+	import GemaraLinks from './GemaraLinks.svelte';
 	import GovernancePanel from '$lib/governance/GovernancePanel.svelte';
-	import { isAINode } from '@calmstudio/calm-core';
+	import { isAINode, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 
 	let {
 		selectedNode = null,
@@ -77,7 +78,7 @@
 	const showGovernanceTab = $derived(activeNode !== null);
 </script>
 
-<aside class="properties-panel" class:collapsed={!hasSelection} aria-label="Properties panel">
+<aside class="properties-panel" aria-label="Properties panel">
 	{#if hasSelection}
 		<!-- Tab bar (only shown when a node is selected — edges don't have governance) -->
 		{#if showGovernanceTab}
@@ -142,20 +143,13 @@
 			{/if}
 		</div>
 	{:else}
-		<!-- Collapsed strip — thin panel with rotated "Properties" label -->
-		<div class="collapsed-strip" aria-label="Properties panel — nothing selected">
-			<svg
-				class="panel-icon"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-				aria-hidden="true"
-			>
-				<rect x="3" y="3" width="18" height="18" rx="2" />
-				<path d="M9 3v18M3 9h6M3 15h6" stroke-linecap="round" />
-			</svg>
-			<span class="collapsed-label">Properties</span>
+		<!-- Architecture-level properties (nothing selected) -->
+		<div class="panel-content" class:readonly={readonly} aria-label="Architecture properties">
+			<div class="arch-header">
+				<span class="arch-title">Architecture</span>
+				<span class="arch-subtitle">Bindings that apply to the whole document</span>
+			</div>
+			<GemaraLinks elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />
 		</div>
 	{/if}
 </aside>
@@ -265,48 +259,27 @@
 		opacity: 0.7;
 	}
 
-	/* ─── Collapsed state ────────────────────────────────────────── */
+	/* ─── Architecture-level header (nothing selected) ───────────── */
 
-	/* Collapsed state — ~40px wide strip */
-	.properties-panel.collapsed {
-		width: 40px;
-		min-width: 40px;
-		max-width: 40px;
-		align-items: center;
-	}
-
-	.collapsed-strip {
+	.arch-header {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		padding: 16px 0;
-		width: 100%;
+		gap: 2px;
+		padding: 12px 12px 8px;
 	}
 
-	.panel-icon {
-		width: 16px;
-		height: 16px;
-		color: var(--color-text-tertiary, #94a3b8);
-		flex-shrink: 0;
-	}
-
-	:global(.dark) .panel-icon {
-		color: #475569;
-	}
-
-	.collapsed-label {
-		font-size: 10px;
+	.arch-title {
+		font-size: 12px;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
-		color: var(--color-text-tertiary, #94a3b8);
-		writing-mode: vertical-rl;
-		text-orientation: mixed;
-		transform: rotate(180deg);
+		color: var(--color-text-primary, #0f172a);
 	}
 
-	:global(.dark) .collapsed-label {
-		color: #475569;
+	:global(.dark) .arch-title {
+		color: #e2e8f0;
+	}
+
+	.arch-subtitle {
+		font-size: 11px;
+		color: var(--color-text-tertiary, #94a3b8);
 	}
 </style>

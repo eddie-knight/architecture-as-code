@@ -6,7 +6,9 @@ import { describe, it, expect } from 'vitest';
 import {
   buildGemaraDecorator,
   gemaraDecoratorUniqueId,
+  mergeDecoratorAppliesTo,
   GEMARA_DECORATOR_TYPE,
+  GEMARA_ARCHITECTURE_SCOPE,
   type GemaraLinkData,
 } from './decorator.js';
 import type { GemaraCatalogRef, GemaraControl } from './types.js';
@@ -95,5 +97,31 @@ describe('buildGemaraDecorator', () => {
     const bare: GemaraCatalogRef = { namespace: 'acme', catalogId: 'c', version: '1.0.0' };
     const d = buildGemaraDecorator({ kind: 'catalog', catalogRef: bare, appliesTo: ['n1'] });
     expect((d.data as GemaraLinkData).catalog).toEqual({ namespace: 'acme', id: 'c', version: '1.0.0' });
+  });
+
+  it('binds at architecture scope via the sentinel applies-to', () => {
+    const d = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: [GEMARA_ARCHITECTURE_SCOPE] });
+    expect(d['applies-to']).toEqual(['@architecture']);
+  });
+});
+
+describe('mergeDecoratorAppliesTo', () => {
+  it('returns the incoming decorator when there is no existing one', () => {
+    const incoming = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n1'] });
+    expect(mergeDecoratorAppliesTo(undefined, incoming)).toBe(incoming);
+  });
+
+  it('unions applies-to and keeps incoming data', () => {
+    const existing = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n1'] });
+    const incoming = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n2'] });
+    const merged = mergeDecoratorAppliesTo(existing, incoming);
+    expect(new Set(merged['applies-to'])).toEqual(new Set(['n1', 'n2']));
+    expect(merged['unique-id']).toBe(incoming['unique-id']);
+  });
+
+  it('does not duplicate an element already present', () => {
+    const existing = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n1', 'n2'] });
+    const incoming = buildGemaraDecorator({ kind: 'catalog', catalogRef: ref, appliesTo: ['n2'] });
+    expect(mergeDecoratorAppliesTo(existing, incoming)['applies-to']).toEqual(['n1', 'n2']);
   });
 });

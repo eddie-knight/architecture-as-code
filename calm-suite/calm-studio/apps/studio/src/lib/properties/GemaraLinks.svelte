@@ -11,8 +11,8 @@
   store (decorators survive the canvas round-trip), filtered by applies-to.
 -->
 <script lang="ts">
-	import { gemaraLinksForElement, type CalmDecorator } from '@calmstudio/calm-core';
-	import { getModel, upsertDecorator, removeDecorator } from '$lib/stores/calmModel.svelte';
+	import { gemaraLinksForElement, mergeDecoratorAppliesTo, type CalmDecorator } from '@calmstudio/calm-core';
+	import { getModel, upsertDecorator, removeDecoratorFromElement } from '$lib/stores/calmModel.svelte';
 	import GemaraCatalogPicker from './GemaraCatalogPicker.svelte';
 
 	let {
@@ -36,12 +36,18 @@
 	}
 
 	function handleRemove(uniqueId: string) {
-		removeDecorator(uniqueId);
+		removeDecoratorFromElement(uniqueId, elementId);
 		onmutate?.();
 	}
 
 	function handleBound(decorators: CalmDecorator[]) {
-		for (const d of decorators) upsertDecorator(d);
+		// Merge into any existing decorator with the same coordinate so binding the
+		// same catalog/control to another element accumulates targets, not overwrites.
+		const existing = getModel().decorators ?? [];
+		for (const d of decorators) {
+			const prior = existing.find((e) => e['unique-id'] === d['unique-id']);
+			upsertDecorator(mergeDecoratorAppliesTo(prior, d));
+		}
 		pickerOpen = false;
 		onmutate?.();
 	}

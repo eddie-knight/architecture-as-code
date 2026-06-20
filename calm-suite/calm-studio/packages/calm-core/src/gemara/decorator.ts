@@ -20,6 +20,15 @@ import type { GemaraCatalogRef, GemaraControl } from './types.js';
 /** The `type` discriminator carried by every Gemara-link decorator. */
 export const GEMARA_DECORATOR_TYPE = 'gemara-link';
 
+/**
+ * Conventional `applies-to` value for an **architecture-wide** Gemara binding.
+ * CALM has no document-level `unique-id`, and `decorators.applies-to` requires
+ * at least one entry, so a whole-architecture link uses this sentinel. The `@`
+ * prefix can't collide with a real element unique-id. CALMGuard maps it to the
+ * runtime whole-architecture id for an architecture-scoped evaluation.
+ */
+export const GEMARA_ARCHITECTURE_SCOPE = '@architecture';
+
 /** Default decorator `target` when the caller doesn't pass a document file. */
 const DEFAULT_TARGET = 'architecture.json';
 
@@ -117,4 +126,20 @@ export function buildGemaraDecorator(input: BuildGemaraDecoratorInput): CalmDeco
     'applies-to': input.appliesTo,
     data,
   };
+}
+
+/**
+ * Merge an incoming binding into an existing decorator with the same unique-id:
+ * the `applies-to` lists are unioned (so binding one catalog to several elements
+ * accumulates targets rather than overwriting), and the incoming decorator's
+ * other fields (fresh `data`/`target`) win. Returns the incoming decorator
+ * unchanged when there's no existing one.
+ */
+export function mergeDecoratorAppliesTo(
+  existing: CalmDecorator | undefined,
+  incoming: CalmDecorator,
+): CalmDecorator {
+  if (!existing) return incoming;
+  const union = Array.from(new Set([...existing['applies-to'], ...incoming['applies-to']]));
+  return { ...incoming, 'applies-to': union };
 }
