@@ -69,7 +69,7 @@
 	import { readTextFile } from '@tauri-apps/plugin-fs';
 	import { exportAsCalm, exportAsSvg, exportAsPng, exportAsCalmscript, exportAsScalerToml, finalizeCalmForWrite } from '$lib/io/export';
 	import type { CalmArchitecture, CalmRelationship } from '@calmstudio/calm-core';
-	import { getReferencedNodeIds } from '@calmstudio/calm-core';
+	import { getReferencedNodeIds, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 	import { detectPacksFromArch } from '$lib/io/sidecar';
 	import {
 		getIssues,
@@ -402,6 +402,12 @@
 	// ─── Forward sync: model -> JSON string for code panel ───────────────────
 
 	const calmJson = $derived(getModelJson());
+
+	// True when a decorator is bound at architecture scope — drives the thin
+	// frame around the whole diagram signifying a document-wide decorator.
+	const hasArchDecorator = $derived(
+		(getModel().decorators ?? []).some((d) => d['applies-to'].includes(GEMARA_ARCHITECTURE_SCOPE))
+	);
 
 	// ─── Selection state ─────────────────────────────────────────────────────
 
@@ -1153,6 +1159,7 @@
 							class:c4-context={getC4Level() === 'context'}
 							class:c4-container={getC4Level() === 'container'}
 							class:c4-component={getC4Level() === 'component'}
+							class:has-arch-decorator={hasArchDecorator}
 							role="main"
 						>
 							<!-- C4 Breadcrumb navigation bar (visible only in C4 mode) -->
@@ -1412,6 +1419,44 @@
 
 	:global(.dark) .canvas-pane {
 		background: #0b0f1a;
+	}
+
+	/* ─── Architecture-level decorator frame ────────────────────── */
+
+	/* A thin inset frame signifies a decorator bound to the whole document.
+	   Rendered as an overlay so it floats above the canvas without affecting
+	   layout or intercepting pointer events. */
+	.canvas-pane.has-arch-decorator::after {
+		content: '';
+		position: absolute;
+		inset: 6px;
+		border: 1.5px solid rgba(99, 102, 241, 0.55);
+		border-radius: 10px;
+		pointer-events: none;
+		z-index: 6;
+	}
+
+	.canvas-pane.has-arch-decorator::before {
+		content: '◆ architecture decorator';
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 7;
+		padding: 2px 9px;
+		font-family: var(--node-font, system-ui, sans-serif);
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		color: #6366f1;
+		background: var(--color-surface, #fff);
+		border: 1px solid rgba(99, 102, 241, 0.4);
+		border-radius: 999px;
+		pointer-events: none;
+	}
+
+	:global(.dark) .canvas-pane.has-arch-decorator::before {
+		background: #111827;
 	}
 
 	/* ─── C4 level background tints ─────────────────────────────── */
