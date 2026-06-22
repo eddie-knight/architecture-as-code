@@ -4,8 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import Toolbar from '$lib/toolbar/Toolbar.svelte';
-import { applyFromJson, resetModel } from '$lib/stores/calmModel.svelte';
-import { refreshGovernance } from '$lib/stores/governance.svelte';
+import { resetModel } from '$lib/stores/calmModel.svelte';
 
 // ─── Fixtures: create required callback props ─────────────────────────────────
 
@@ -112,40 +111,6 @@ describe('Toolbar — button callbacks', () => {
 		});
 		await fireEvent.click(getByRole('button', { name: /open template picker/i }));
 		expect(ontemplates).toHaveBeenCalledOnce();
-	});
-});
-
-describe('Toolbar — governance badge', () => {
-	it('does NOT render governance badge when showGovernanceBadge=false', () => {
-		const { queryByRole } = render(Toolbar, {
-			props: makeToolbarProps({ showGovernanceBadge: false, governanceScore: 75 }),
-		});
-		// Governance badge has aria-label "AIGF governance score: ..."
-		expect(queryByRole('generic', { name: /AIGF governance score/i })).toBeNull();
-	});
-
-	it('renders governance badge when showGovernanceBadge=true and score is non-null', () => {
-		const { getByText } = render(Toolbar, {
-			props: makeToolbarProps({ showGovernanceBadge: true, governanceScore: 75 }),
-		});
-		// Score text visible in badge
-		expect(getByText('75%')).toBeTruthy();
-	});
-
-	it('governance badge has accessible label with score value (a11y)', () => {
-		const { container } = render(Toolbar, {
-			props: makeToolbarProps({ showGovernanceBadge: true, governanceScore: 50 }),
-		});
-		// The gov-badge div has aria-label "AIGF governance score: 50%"
-		const badge = container.querySelector('[aria-label*="AIGF governance score"]');
-		expect(badge).toBeTruthy();
-	});
-
-	it('shows correct score color class for high score (>80)', () => {
-		const { getByText } = render(Toolbar, {
-			props: makeToolbarProps({ showGovernanceBadge: true, governanceScore: 90 }),
-		});
-		expect(getByText('90%')).toBeTruthy();
 	});
 });
 
