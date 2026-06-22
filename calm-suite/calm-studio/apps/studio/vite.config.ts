@@ -21,9 +21,9 @@ export default defineConfig({
 			// direct browser fetch from the dev origin is blocked. The Gemara catalog
 			// store fetches same-origin `/grc-hub/*` (see .env.development's
 			// VITE_GRC_HUB_URL) and Vite forwards it server-side, sidestepping CORS.
-			// Defaults to the preview hub; override with GRC_HUB_PROXY_TARGET.
+			// Defaults to the production hub; override with GRC_HUB_PROXY_TARGET.
 			'/grc-hub': {
-				target: process.env.GRC_HUB_PROXY_TARGET ?? 'https://hub.preview.grc.store',
+				target: process.env.GRC_HUB_PROXY_TARGET ?? 'https://hub.grc.store',
 				changeOrigin: true,
 				rewrite: (p) => p.replace(/^\/grc-hub/, ''),
 			},
