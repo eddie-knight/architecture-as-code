@@ -56,8 +56,19 @@
 	let expandedCatalogs = $state<Set<string>>(new Set());
 	let reqToken = 0;
 
-	/** Catalogs are governance-wide, so manage them at architecture scope. */
-	const MANAGE_SCOPE = GEMARA_ARCHITECTURE_SCOPE;
+	/** Whether this view is for a node (so "this node" scope is offered) vs arch. */
+	const canScopeToNode = $derived(elementId !== GEMARA_ARCHITECTURE_SCOPE);
+	/** Scope a newly-added reference applies to. Defaults to the node in view. */
+	let addScope = $state<'node' | 'arch'>('node');
+	const pickerElementId = $derived(addScope === 'arch' || !canScopeToNode ? GEMARA_ARCHITECTURE_SCOPE : elementId);
+
+	/** A reference's scope, for the panel label. */
+	function scopeOf(link: GemaraLink): 'architecture' | 'this node' | 'arch + node' {
+		const onArch = link.appliesTo.includes(GEMARA_ARCHITECTURE_SCOPE);
+		const onNode = canScopeToNode && link.appliesTo.includes(elementId);
+		if (onArch && onNode) return 'arch + node';
+		return onArch ? 'architecture' : 'this node';
+	}
 
 	// Which catalog references are attached (this node's, plus inherited arch-wide).
 	const attachedLinks = $derived.by<GemaraLink[]>(() => {
@@ -187,8 +198,15 @@
 			</button>
 			{#if addMenuOpen}
 				<div class="add-menu" role="menu">
+					{#if canScopeToNode}
+						<div class="scope-toggle" role="group" aria-label="Apply reference to">
+							<span class="scope-cap">Apply to</span>
+							<button class:on={addScope === 'node'} onclick={() => (addScope = 'node')}>This node</button>
+							<button class:on={addScope === 'arch'} onclick={() => (addScope = 'arch')}>Architecture</button>
+						</div>
+					{/if}
 					<button role="menuitem" onclick={() => chooseAdd('guidance')}>Guidance catalog <span>AIGF, NIST 800-53…</span></button>
-					<button role="menuitem" onclick={() => chooseAdd('requirements')}>Control catalog <span>CCC…</span></button>
+					<button role="menuitem" onclick={() => chooseAdd('requirements')}>Control catalog <span>CCC, CCC.ObjStor.CN…</span></button>
 				</div>
 			{/if}
 		</div>
@@ -205,6 +223,7 @@
 			{#each controlLinks as link (link.uniqueId)}
 				<span class="chip">
 					<span class="chip-label" title={link.catalog.id}>{link.catalog.title ?? link.catalog.id}</span>
+					<span class="scope-tag" title="Applies to">{scopeOf(link)}</span>
 					{#if !link.verified}<span class="chip-flag" title="Fetched without provenance verification">unverified</span>{/if}
 					{#if onmutate}
 						<button class="chip-x" onclick={() => removeCatalog(link)} aria-label="Remove control catalog {link.catalog.id}" title="Remove">✕</button>
@@ -233,6 +252,7 @@
 					<button class="cat-toggle" onclick={() => toggleCatalog(cat.id)} aria-expanded={expandedCatalogs.has(cat.id)}>
 						<span class="chevron" class:open={expandedCatalogs.has(cat.id)}>▸</span>
 						<span class="cat-title">{cat.title}</span>
+						{#if link}<span class="scope-tag" title="Applies to">{scopeOf(link)}</span>{/if}
 						{#if link && !link.verified}<span class="chip-flag" title="unverified">unverified</span>{/if}
 						<span class="cat-cov">{cat.coverage.withControls}/{cat.coverage.total}</span>
 					</button>
@@ -292,7 +312,7 @@
 
 {#if pickerArtifact}
 	<GemaraCatalogPicker
-		elementId={MANAGE_SCOPE}
+		elementId={pickerElementId}
 		artifact={pickerArtifact}
 		onbind={handleAttached}
 		oncancel={() => (pickerArtifact = null)}
@@ -390,6 +410,56 @@
 		font-size: 10px;
 		font-weight: 400;
 		color: var(--color-text-tertiary, #94a3b8);
+	}
+	/* Scope toggle inside the Add menu */
+	.scope-toggle {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 6px 8px;
+		border-bottom: 1px solid var(--color-border, #e2e8f0);
+	}
+	:global(.dark) .scope-toggle {
+		border-color: #1e293b;
+	}
+	.scope-cap {
+		font-size: 10px;
+		color: var(--color-text-tertiary, #94a3b8);
+		margin-right: 2px;
+	}
+	.scope-toggle button {
+		flex-direction: row;
+		padding: 2px 8px;
+		font-size: 11px;
+		font-weight: 600;
+		border: 1px solid var(--color-border, #e2e8f0);
+		border-radius: 5px;
+		color: var(--color-text-secondary, #64748b);
+		background: none;
+	}
+	.scope-toggle button.on {
+		background: var(--color-accent, #6366f1);
+		border-color: var(--color-accent, #6366f1);
+		color: #fff;
+	}
+	/* Scope tag on each reference (chip + catalog header) */
+	.scope-tag {
+		font-size: 9px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		color: var(--color-text-tertiary, #94a3b8);
+		background: var(--color-surface, #fff);
+		border: 1px solid var(--color-border, #e2e8f0);
+		padding: 0 5px;
+		border-radius: 4px;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	:global(.dark) .scope-tag {
+		background: #0b1220;
+		border-color: #334155;
+		color: #94a3b8;
 	}
 	.overall {
 		font-size: 11px;

@@ -83,4 +83,33 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		const utils = render(GovernanceView, { props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store' } });
 		expect(await utils.findByRole('button', { name: /apply governance/i })).toBeTruthy();
 	});
+
+	it('a node-scoped control catalog appears only on its node, tagged "this node"', async () => {
+		applyFromJson({
+			nodes: [
+				{ 'unique-id': 'obj-store', 'node-type': 'ai:vector-store', name: 'Object Store', description: 'x' },
+				{ 'unique-id': 'gateway', 'node-type': 'service', name: 'Gateway', description: 'y' },
+			],
+			relationships: [],
+		});
+		// CCC.ObjStor.CN attached to the object-store node only.
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'requirements',
+				kind: 'catalog',
+				catalogRef: { namespace: 'finos-ccc', catalogId: 'ccc.objstor.cn', version: 'v1' },
+				appliesTo: ['obj-store'],
+			}),
+		);
+
+		const onNode = render(GovernanceView, { props: { elementId: 'obj-store', nodeType: 'ai:vector-store', onmutate: vi.fn() } });
+		expect(await onNode.findByText('ccc.objstor.cn')).toBeTruthy();
+		expect(onNode.getByText('this node')).toBeTruthy(); // scope tag
+		onNode.unmount();
+
+		// A different node does NOT inherit the node-scoped catalog.
+		const other = render(GovernanceView, { props: { elementId: 'gateway', nodeType: 'service', onmutate: vi.fn() } });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(other.queryByText('ccc.objstor.cn')).toBeNull();
+	});
 });
