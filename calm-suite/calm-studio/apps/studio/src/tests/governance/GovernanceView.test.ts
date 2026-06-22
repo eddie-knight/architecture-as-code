@@ -66,9 +66,18 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(isControlAttestedOnNode('vector-dbs', 'CCC.MARefArc.CN04')).toBe(true);
 	});
 
-	it('shows an empty hint when no guidance is incorporated', async () => {
+	it('one-click Apply governance incorporates AIGF + CCC', async () => {
+		applyFromJson(arch);
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(controlBody), { status: 200 })));
+		const utils = render(GovernanceView, { props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store' } });
+		await fireEvent.click(await utils.findByRole('button', { name: /apply governance/i }));
+		// guidance is now incorporated → the recommended AIGF guideline appears
+		expect(await utils.findByText('Data Filtering From External Knowledge Bases')).toBeTruthy();
+	});
+
+	it('shows an apply prompt when no guidance is incorporated', async () => {
 		applyFromJson(arch);
 		const utils = render(GovernanceView, { props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store' } });
-		expect(await utils.findByText(/no guidance applied/i)).toBeTruthy();
+		expect(await utils.findByRole('button', { name: /apply governance/i })).toBeTruthy();
 	});
 });

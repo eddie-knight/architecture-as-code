@@ -33,8 +33,10 @@ describe('attestation → CALM controls', () => {
 		attestControlOnNode('vector-dbs', attestation);
 
 		const node = getModel().nodes.find((n) => n['unique-id'] === 'vector-dbs') as { controls?: Record<string, { requirements: { 'requirement-url': string; config: Record<string, unknown> }[] }> };
-		const entry = node.controls!['air-prev-002'];
+		// CALM 1.2: domain-oriented key, framework ids in config (not in the key).
+		const entry = node.controls!['ai-governance'];
 		expect(entry).toBeDefined();
+		expect(node.controls).not.toHaveProperty('air-prev-002');
 		expect(entry!.requirements[0]!.config).toMatchObject({
 			'control-id': 'CCC.MARefArc.CN04',
 			attested: true,
@@ -48,7 +50,7 @@ describe('attestation → CALM controls', () => {
 		attestControlOnNode('vector-dbs', attestation);
 		attestControlOnNode('vector-dbs', attestation);
 		const node = getModel().nodes.find((n) => n['unique-id'] === 'vector-dbs') as { controls?: Record<string, { requirements: unknown[] }> };
-		expect(node.controls!['air-prev-002']!.requirements).toHaveLength(1);
+		expect(node.controls!['ai-governance']!.requirements).toHaveLength(1);
 	});
 
 	it('un-attest removes the control entry', () => {
@@ -62,6 +64,6 @@ describe('attestation → CALM controls', () => {
 		applyFromJson(arch);
 		attestArchControl(attestation);
 		const controls = (getModel() as { controls?: Record<string, unknown> }).controls;
-		expect(controls!['air-prev-002']).toBeDefined();
+		expect(controls!['ai-governance']).toBeDefined();
 	});
 });

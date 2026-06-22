@@ -13,10 +13,24 @@
 		attestControlOnNode,
 		unattestControlOnNode,
 		isControlAttestedOnNode,
+		upsertDecorator,
 		getModel,
 	} from '$lib/stores/calmModel.svelte';
+	import {
+		aigfGuidanceProvider,
+		buildGemaraDecorator,
+		GEMARA_ARCHITECTURE_SCOPE,
+	} from '@calmstudio/calm-core';
 	import { loadGovernance } from './loadGovernance';
 	import type { GovernanceControl, GovernanceView } from './governanceModel';
+
+	/** Default CCC control catalog applied alongside AIGF guidance (the MARefArch). */
+	const DEFAULT_CONTROL_CATALOG = {
+		namespace: 'finos-ccc',
+		catalogId: 'ccc.marefarc.cn',
+		version: 'v2026.06-rc1',
+		hubUrl: 'https://hub.grc.store',
+	};
 
 	let {
 		elementId,
@@ -53,6 +67,26 @@
 			});
 	});
 
+	function applyDefaultGovernance() {
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'guidance',
+				kind: 'catalog',
+				catalogRef: aigfGuidanceProvider.catalogRef,
+				appliesTo: [GEMARA_ARCHITECTURE_SCOPE],
+			}),
+		);
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'requirements',
+				kind: 'catalog',
+				catalogRef: DEFAULT_CONTROL_CATALOG,
+				appliesTo: [GEMARA_ARCHITECTURE_SCOPE],
+			}),
+		);
+		onmutate?.();
+	}
+
 	function toggle(id: string) {
 		const next = new Set(expanded);
 		if (next.has(id)) next.delete(id);
@@ -83,9 +117,10 @@
 		<p class="err" role="alert">{error}</p>
 	{:else if !view || view.guidelines.length === 0}
 		<p class="hint">
-			No guidance applied. Use <strong>Apply governance</strong> (or attach a guidance catalog such
-			as AIGF) to see applicable guidelines and the controls that satisfy them.
+			Connect this architecture to FINOS governance: AIGF guidance and the CCC controls that
+			satisfy it, joined automatically.
 		</p>
+		<button class="apply" onclick={applyDefaultGovernance}>Apply governance (AIGF + CCC MARefArch)</button>
 	{:else}
 		<div class="coverage">
 			<span class="cov-num">{view.coverage.withControls}/{view.coverage.total}</span>
@@ -159,6 +194,20 @@
 		font-size: 12px;
 		color: #ef4444;
 		margin: 0;
+	}
+	.apply {
+		align-self: flex-start;
+		font-size: 12px;
+		font-weight: 600;
+		padding: 6px 12px;
+		border-radius: 6px;
+		border: none;
+		background: var(--color-accent, #6366f1);
+		color: #fff;
+		cursor: pointer;
+	}
+	.apply:hover {
+		filter: brightness(1.05);
 	}
 	.coverage {
 		display: flex;

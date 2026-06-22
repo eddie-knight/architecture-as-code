@@ -328,18 +328,19 @@ function reqConfig(r: unknown): Record<string, unknown> | undefined {
 	return isRecord(cfg) ? cfg : undefined;
 }
 
-/** CALM controls key for an attestation — grouped under the guideline it attests. */
-function attestationKey(a: ControlAttestation): string {
-	const base = (a.guidelineId ?? 'attested').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-	return base || 'attested';
-}
+/**
+ * CALM controls key for attestations. Per CALM 1.2, keys must be domain-oriented
+ * (NOT framework-prefixed like `aigf-*`/`air-*`); the framework ids (the Gemara
+ * control id and the guideline it satisfies) live in `config`.
+ */
+const ATTESTATION_KEY = 'ai-governance';
 
-/** Merge an attestation into a controls block (idempotent by control-id per key). */
+/** Merge an attestation into a controls block (idempotent by control-id). */
 function applyAttestation(controls: CalmControls | undefined, a: ControlAttestation): CalmControls {
-	const key = attestationKey(a);
+	const key = ATTESTATION_KEY;
 	const next: CalmControls = { ...(controls ?? {}) };
 	const entry = next[key] ?? {
-		description: a.guidelineId ? `Attested controls for ${a.guidelineId}` : 'Attested controls',
+		description: 'AI governance controls attested as implemented',
 		requirements: [],
 	};
 	const reqs = [...(entry.requirements ?? [])];
