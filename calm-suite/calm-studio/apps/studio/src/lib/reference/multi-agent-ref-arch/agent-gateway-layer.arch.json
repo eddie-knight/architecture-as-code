@@ -11,10 +11,10 @@
           "description": "Enforce authentication, rate limiting and content policy on all agent traffic.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C11",
               "config": {
                 "control-id": "C11",
-                "mitigates": [
+                "threats-mitigated": [
                   "unauthorized-access"
                 ]
               }
@@ -107,5 +107,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

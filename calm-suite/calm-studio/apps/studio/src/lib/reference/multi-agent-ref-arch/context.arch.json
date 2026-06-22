@@ -1,5 +1,8 @@
 {
   "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "metadata": {
+    "c4-level": "context"
+  },
   "nodes": [
     {
       "unique-id": "multi-agent-system",

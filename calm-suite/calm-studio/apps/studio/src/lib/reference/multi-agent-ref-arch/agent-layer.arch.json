@@ -11,10 +11,10 @@
           "description": "Require human approval for high-risk agent actions.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C3",
               "config": {
                 "control-id": "C3",
-                "mitigates": [
+                "threats-mitigated": [
                   "autonomous-harm"
                 ]
               }
@@ -25,10 +25,10 @@
           "description": "Execute agent code in a sandboxed, least-privilege runtime.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C14",
               "config": {
                 "control-id": "C14",
-                "mitigates": [
+                "threats-mitigated": [
                   "code-execution"
                 ]
               }
@@ -217,5 +217,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

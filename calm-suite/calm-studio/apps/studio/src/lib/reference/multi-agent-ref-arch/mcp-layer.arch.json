@@ -11,10 +11,10 @@
           "description": "Authorize every tool invocation and validate its arguments against allowed scopes.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C36",
               "config": {
                 "control-id": "C36",
-                "mitigates": [
+                "threats-mitigated": [
                   "tool-misuse"
                 ]
               }
@@ -130,5 +130,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

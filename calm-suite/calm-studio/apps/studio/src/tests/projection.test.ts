@@ -169,6 +169,29 @@ describe('flowToCalm', () => {
 		const { nodes, edges } = calmToFlow(arch);
 		expect(flowToCalm(nodes, edges).nodes[0]!).not.toHaveProperty('details');
 	});
+
+	test('preserves partial details (detailed-architecture only) without a spurious required-pattern', () => {
+		const arch: CalmArchitecture = {
+			nodes: [
+				{ 'unique-id': 'n', 'node-type': 'system', name: 'N', description: 'x', details: { 'detailed-architecture': 'https://x/a.json' } },
+			],
+			relationships: [],
+		};
+		const { nodes, edges } = calmToFlow(arch);
+		const out = flowToCalm(nodes, edges).nodes[0]!.details!;
+		expect(out).toEqual({ 'detailed-architecture': 'https://x/a.json' });
+		expect(out).not.toHaveProperty('required-pattern');
+	});
+
+	test('details object is cloned, not shared by reference, across projection', () => {
+		const details = { 'detailed-architecture': 'https://x/a.json' };
+		const arch: CalmArchitecture = {
+			nodes: [{ 'unique-id': 'n', 'node-type': 'system', name: 'N', description: 'x', details }],
+			relationships: [],
+		};
+		const { nodes } = calmToFlow(arch);
+		expect((nodes[0]!.data as { details?: unknown }).details).not.toBe(details);
+	});
 });
 
 // ─── Extension pack projection tests ──────────────────────────────────────────

@@ -68,5 +68,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

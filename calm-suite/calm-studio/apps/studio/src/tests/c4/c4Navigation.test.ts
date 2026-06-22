@@ -4,7 +4,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
 	registerC4DemoSeries,
+	registerC4Document,
 	resolveC4Document,
+	documentHasNode,
 	hasC4Documents,
 	clearC4Documents,
 	C4_DEMO_ROOT_REF,
@@ -18,7 +20,11 @@ import {
 	isDocNavigation,
 	resetC4State,
 	getC4Level,
+	enterC4Mode,
+	drillDown,
+	getC4DrillStack,
 } from '$lib/c4/c4State.svelte';
+import type { CalmArchitecture } from '@calmstudio/calm-core';
 
 const NS = 'https://calm.finos.org/marefarch';
 
@@ -96,5 +102,66 @@ describe('C4 document navigation state', () => {
 		resetC4State();
 		expect(isDocNavigation()).toBe(false);
 		expect(getCurrentDocRef()).toBeNull();
+	});
+
+	it('honours a document-declared level over depth', () => {
+		enterDocNavigation('ctx', 'Ctx', 'context');
+		// a component doc reached at depth 1 still declares itself 'component'
+		expect(navigateToDoc('comp', 'Comp', 'component')).toBe('component');
+		expect(getC4Level()).toBe('component');
+	});
+});
+
+describe('C4 navigation — edge cases (review hardening)', () => {
+	it('switching to within-document mode clears the doc trail (no corrupted state)', () => {
+		enterDocNavigation('a', 'A');
+		expect(isDocNavigation()).toBe(true);
+		enterC4Mode('container'); // within-doc node-type filter
+		expect(isDocNavigation()).toBe(false);
+		expect(getDocStack()).toHaveLength(0);
+	});
+
+	it('within-document drill clears the doc trail', () => {
+		enterDocNavigation('a', 'A');
+		drillDown('node-1', 'Node 1');
+		expect(isDocNavigation()).toBe(false);
+		expect(getC4DrillStack()).toHaveLength(1);
+	});
+
+	it('rejects a cycle (ref already in the trail) without mutating the stack', () => {
+		enterDocNavigation('a', 'A');
+		navigateToDoc('b', 'B');
+		expect(navigateToDoc('a', 'A-again')).toBeNull();
+		expect(getDocStack().map((d) => d.ref)).toEqual(['a', 'b']);
+		expect(getCurrentDocRef()).toBe('b');
+	});
+
+	it('navigateUpToDoc clamps high indices and rejects negative ones', () => {
+		enterDocNavigation('a', 'A');
+		navigateToDoc('b', 'B');
+		// out of range high → clamps to current top, no crash
+		expect(navigateUpToDoc(999)?.ref).toBe('b');
+		expect(getDocStack()).toHaveLength(2);
+		// negative → no-op, trail preserved (use exitC4Mode to leave)
+		expect(navigateUpToDoc(-1)).toBeNull();
+		expect(getDocStack()).toHaveLength(2);
+	});
+
+	it('re-registration after clear (workspace switch) resolves correctly', () => {
+		registerC4DemoSeries();
+		clearC4Documents();
+		expect(resolveC4Document(C4_DEMO_ROOT_REF)).toBeUndefined();
+		registerC4DemoSeries();
+		expect(resolveC4Document(C4_DEMO_ROOT_REF)).toBeDefined();
+	});
+
+	it('documentHasNode supports the identity-continuity check', () => {
+		const doc: CalmArchitecture = {
+			nodes: [{ 'unique-id': 'agent-layer', 'node-type': 'system', name: 'X', description: 'y' }],
+			relationships: [],
+		};
+		registerC4Document('ref', doc);
+		expect(documentHasNode(resolveC4Document('ref')!.doc, 'agent-layer')).toBe(true);
+		expect(documentHasNode(resolveC4Document('ref')!.doc, 'nope')).toBe(false);
 	});
 });

@@ -20,7 +20,9 @@ const composedOf = (id, container, nodes, description) => ({ 'unique-id': id, ..
 const connects = (id, source, destination, description, protocol) => ({ 'unique-id': id, ...(description ? { description } : {}), 'relationship-type': { connects: { source: { node: source }, destination: { node: destination } } }, ...(protocol ? { protocol } : {}) });
 const deployedIn = (id, container, nodes, description) => ({ 'unique-id': id, ...(description ? { description } : {}), 'relationship-type': { 'deployed-in': { container, nodes } } });
 const interacts = (id, actor, nodes, description) => ({ 'unique-id': id, ...(description ? { description } : {}), 'relationship-type': { interacts: { actor, nodes } } });
-const control = (key, description, controlId, requirementUrl, mitigates) => ({ [key]: { description, requirements: [{ 'requirement-url': requirementUrl, config: { 'control-id': controlId, ...(mitigates ? { mitigates } : {}) } }] } });
+// requirement-url points at a stable per-control reference (not the framework
+// homepage); threats live in config under the house key `threats-mitigated`.
+const control = (key, description, controlId, threats) => ({ [key]: { description, requirements: [{ 'requirement-url': `${AIGF}/mitigations/${controlId}`, config: { 'control-id': controlId, ...(threats ? { 'threats-mitigated': threats } : {}) } }] } });
 
 // A loose layer/component pattern: must contain the anchor node + the listed
 // node-types. `fileBase` names the file ($id); `anchorId` pins the anchor node.
@@ -39,6 +41,10 @@ function layerPattern(anchorId, fileBase, title, requiredTypes) {
           ...requiredTypes.map((t) => ({ contains: { properties: { 'node-type': { const: t } }, required: ['node-type'] } })),
         ],
       },
+      // Intentionally loose: patterns are structural gates (anchor id + the
+      // layer's defining node-types must be present), letting detailed archs add
+      // freely. A relationship-shape constraint here would trip the CLI's
+      // relationship-references-existing-nodes-in-pattern rule.
       relationships: { type: 'array' },
     },
     required: ['nodes', 'relationships'],
@@ -77,7 +83,7 @@ const LAYERS = [
       node('agent-guardrails', 'ai:guardrail', 'Agent Guardrails', 'Input/output policy enforcement at the gateway.'),
     ],
     connects: [['agw-gw-to-registry', 'agent-gateway', 'agent-registry', 'Capability lookup', 'HTTPS'], ['agw-gw-to-guard', 'agent-gateway', 'agent-guardrails', 'Policy check', 'HTTPS']],
-    controls: control('request-guarding', 'Enforce authentication, rate limiting and content policy on all agent traffic.', 'C11', `${AIGF}/`, ['unauthorized-access']),
+    controls: control('request-guarding', 'Enforce authentication, rate limiting and content policy on all agent traffic.', 'C11', ['unauthorized-access']),
   },
   {
     id: 'agent-layer', name: 'Agent Layer',
@@ -102,8 +108,8 @@ const LAYERS = [
       ['al-agent-to-tools', 'task-agent', 'agent-tools', 'Invoke tool', 'HTTPS'],
     ],
     controls: {
-      ...control('human-oversight', 'Require human approval for high-risk agent actions.', 'C3', `${AIGF}/`, ['autonomous-harm']),
-      ...control('runtime-isolation', 'Execute agent code in a sandboxed, least-privilege runtime.', 'C14', `${AIGF}/`, ['code-execution']),
+      ...control('human-oversight', 'Require human approval for high-risk agent actions.', 'C3', ['autonomous-harm']),
+      ...control('runtime-isolation', 'Execute agent code in a sandboxed, least-privilege runtime.', 'C14', ['code-execution']),
     },
   },
   {
@@ -117,7 +123,7 @@ const LAYERS = [
       node('vector-store', 'ai:vector-store', 'Vector Store', 'Embedding index for semantic retrieval.'),
     ],
     connects: [['kl-ingest-to-kb', 'ingestion-pipeline', 'knowledge-base', 'Load source content', 'HTTPS'], ['kl-ingest-to-vec', 'ingestion-pipeline', 'vector-store', 'Write embeddings', 'HTTPS']],
-    controls: control('data-filtering', 'Scan and filter sensitive content before it is embedded into the knowledge layer.', 'CN01', `${AIGF}/`, ['data-leakage']),
+    controls: control('data-filtering', 'Scan and filter sensitive content before it is embedded into the knowledge layer.', 'CN01', ['data-leakage']),
   },
   {
     id: 'llm-layer', name: 'LLM Layer',
@@ -131,7 +137,7 @@ const LAYERS = [
       node('llm-guardrails', 'ai:guardrail', 'LLM Guardrails', 'Prompt and response filtering.'),
     ],
     connects: [['llm-gw-to-registry', 'llm-gateway', 'model-registry', 'Resolve model', 'HTTPS'], ['llm-gw-to-serving', 'llm-gateway', 'model-serving', 'Inference', 'HTTPS'], ['llm-gw-to-guard', 'llm-gateway', 'llm-guardrails', 'Filter prompt/response', 'HTTPS']],
-    controls: control('output-validation', 'Validate and filter model outputs before they leave the gateway.', 'C13', `${AIGF}/`, ['harmful-output']),
+    controls: control('output-validation', 'Validate and filter model outputs before they leave the gateway.', 'C13', ['harmful-output']),
   },
   {
     id: 'mcp-layer', name: 'MCP Layer',
@@ -145,7 +151,7 @@ const LAYERS = [
       node('mcp-guardrails', 'ai:guardrail', 'MCP Guardrails', 'Tool authorization and argument validation.'),
     ],
     connects: [['mcp-gw-to-registry', 'mcp-gateway', 'mcp-registry', 'Resolve server', 'HTTPS'], ['mcp-gw-to-server', 'mcp-gateway', 'mcp-server', 'Invoke tool', 'HTTPS'], ['mcp-gw-to-guard', 'mcp-gateway', 'mcp-guardrails', 'Authorize tool call', 'HTTPS']],
-    controls: control('tool-authorization', 'Authorize every tool invocation and validate its arguments against allowed scopes.', 'C36', `${AIGF}/`, ['tool-misuse']),
+    controls: control('tool-authorization', 'Authorize every tool invocation and validate its arguments against allowed scopes.', 'C36', ['tool-misuse']),
   },
   {
     id: 'evaluation-layer', name: 'Evaluation Layer',
@@ -159,7 +165,7 @@ const LAYERS = [
       node('feedback-store', 'database', 'Feedback Store', 'Evaluation results and human feedback for improvement.'),
     ],
     connects: [['el-monitor-to-store', 'eval-monitor', 'feedback-store', 'Record scores', 'JDBC'], ['el-monitor-to-human', 'eval-monitor', 'human-review', 'Escalate', 'HTTPS']],
-    controls: control('continuous-evaluation', 'Continuously evaluate agent outputs and route low-confidence decisions to human review.', 'C25', `${AIGF}/`, ['quality-drift']),
+    controls: control('continuous-evaluation', 'Continuously evaluate agent outputs and route low-confidence decisions to human review.', 'C25', ['quality-drift']),
   },
   {
     id: 'observability-layer', name: 'Observability Layer',
@@ -173,7 +179,7 @@ const LAYERS = [
       node('anomaly-detection', 'service', 'Anomaly Detection', 'Flags anomalous behaviour from telemetry.'),
     ],
     connects: [['ol-coll-to-backend', 'telemetry-collector', 'observability-backend', 'Ship signals', 'HTTPS'], ['ol-backend-to-dash', 'observability-backend', 'observability-dashboard', 'Query', 'HTTPS'], ['ol-backend-to-anom', 'observability-backend', 'anomaly-detection', 'Analyze', 'HTTPS']],
-    controls: control('audit-logging', 'Capture tamper-evident audit logs of agent decisions and tool calls.', 'C30', `${AIGF}/`, ['non-repudiation']),
+    controls: control('audit-logging', 'Capture tamper-evident audit logs of agent decisions and tool calls.', 'C30', ['non-repudiation']),
   },
 ];
 
@@ -182,7 +188,7 @@ const LAYERS = [
 // id is reused from the parent (agent-runtime), keeping identity stable.
 const COMPONENTS = [
   {
-    id: 'agent-runtime', fileBase: 'agent-runtime.component', name: 'Agent Runtime', anchorType: 'service',
+    id: 'agent-runtime', fileBase: 'agent-runtime.component', name: 'Agent Runtime', anchorType: 'service', c4Level: 'component',
     description: 'Internals of the sandboxed agent runtime container.',
     types: ['service'],
     boundary: { id: 'agent-plane', name: 'Agent Runtime Plane', description: 'Isolated runtime boundary for agent execution.' },
@@ -215,7 +221,11 @@ for (const L of [...LAYERS, ...COMPONENTS]) {
     ...L.connects.map(([id, s, d, desc, proto]) => connects(id, s, d, desc, proto)),
     deployedIn(`${L.id}-deployment`, L.boundary.id, L.components.map((c) => c['unique-id']), `${L.name} deploys onto the ${L.boundary.name}.`),
   ];
-  write(`${base}.arch.json`, arch(`${base}.pattern.json`, nodes, rels));
+  // Each document DECLARES its C4 level (stable regardless of how the user
+  // arrives at it) rather than the viewer inferring it from navigation depth.
+  const a = arch(`${base}.pattern.json`, nodes, rels);
+  a.metadata = { 'c4-level': L.c4Level ?? 'container' };
+  write(`${base}.arch.json`, a);
 }
 
 // ── Tier 1: lean context document ───────────────────────────────────────────
@@ -232,7 +242,7 @@ const tier1Rels = [
   connects('flow-agent-eval', 'agent-layer', 'evaluation-layer', 'Agent outputs are evaluated and reviewed', 'HTTPS'),
   connects('flow-eval-obs', 'evaluation-layer', 'observability-layer', 'Evaluation signals are observed', 'HTTPS'),
 ];
-write('context.arch.json', { $schema: META, nodes: [root, ...layerNodes], relationships: tier1Rels });
+write('context.arch.json', { $schema: META, metadata: { 'c4-level': 'context' }, nodes: [root, ...layerNodes], relationships: tier1Rels });
 
 // ── Tier 3: loan-origination instantiation (conforms to Tier-2 patterns) ────
 // Each Tier-3 doc re-uses its layer anchor id and satisfies the layer pattern,

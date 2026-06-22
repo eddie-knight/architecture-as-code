@@ -40,6 +40,15 @@ each document self-validates.
   self-hosted MCP servers keep `ai:mcp-server`.
 - **Deployment boundaries.** Each Tier-2 layer places its components in a
   `deployed-in` boundary node (e.g. `control-plane`, `agent-plane`, `data-plane`).
+- **Each document declares its C4 level** in `metadata.c4-level`
+  (`context`/`container`/`component`) so a viewer reads a stable level rather than
+  inferring one from how the user navigated in.
+- **Cross-document id reuse is deliberate and safe.** Anchor and boundary ids
+  (`agent-layer`, `agent-runtime`, `agent-plane`, `control-plane`, …) recur across
+  documents on purpose — that's how a node links to its detailed elaboration. Each
+  document validates independently, so the reuse is fine today; it would only
+  collide if a future tool flattened the tiers into one graph (no such tool
+  exists).
 
 ## Validate
 

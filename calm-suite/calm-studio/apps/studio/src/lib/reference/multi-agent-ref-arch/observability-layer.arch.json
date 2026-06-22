@@ -11,10 +11,10 @@
           "description": "Capture tamper-evident audit logs of agent decisions and tool calls.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C30",
               "config": {
                 "control-id": "C30",
-                "mitigates": [
+                "threats-mitigated": [
                   "non-repudiation"
                 ]
               }
@@ -130,5 +130,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

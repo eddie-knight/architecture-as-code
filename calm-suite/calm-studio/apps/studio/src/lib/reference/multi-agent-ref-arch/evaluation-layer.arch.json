@@ -11,10 +11,10 @@
           "description": "Continuously evaluate agent outputs and route low-confidence decisions to human review.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C25",
               "config": {
                 "control-id": "C25",
-                "mitigates": [
+                "threats-mitigated": [
                   "quality-drift"
                 ]
               }
@@ -115,5 +115,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

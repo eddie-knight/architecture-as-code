@@ -11,10 +11,10 @@
           "description": "Scan and filter sensitive content before it is embedded into the knowledge layer.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/CN01",
               "config": {
                 "control-id": "CN01",
-                "mitigates": [
+                "threats-mitigated": [
                   "data-leakage"
                 ]
               }
@@ -107,5 +107,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }

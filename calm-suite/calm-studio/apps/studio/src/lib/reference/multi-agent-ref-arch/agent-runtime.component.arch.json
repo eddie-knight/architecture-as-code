@@ -114,5 +114,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "component"
+  }
 }

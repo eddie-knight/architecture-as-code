@@ -213,7 +213,7 @@ export function calmToFlow(
 				controls: cn.controls,
 				'data-classification': cn['data-classification'],
 				metadata: cn.metadata,
-				details: cn.details
+				details: cn.details ? { ...cn.details } : undefined
 			}
 		};
 
@@ -314,7 +314,7 @@ export function flowToCalm(nodes: Node[], edges: Edge[]): CalmArchitecture {
 		if (d['data-classification']) node['data-classification'] = d['data-classification'];
 		if (d.metadata && Object.keys(d.metadata).length > 0) node.metadata = d.metadata;
 		if (d.details && (d.details['detailed-architecture'] || d.details['required-pattern'])) {
-			node.details = d.details;
+			node.details = { ...d.details };
 		}
 
 		return node;

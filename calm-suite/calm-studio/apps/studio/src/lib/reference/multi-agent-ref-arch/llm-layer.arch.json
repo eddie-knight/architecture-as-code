@@ -11,10 +11,10 @@
           "description": "Validate and filter model outputs before they leave the gateway.",
           "requirements": [
             {
-              "requirement-url": "https://air-governance-framework.finos.org/",
+              "requirement-url": "https://air-governance-framework.finos.org/mitigations/C13",
               "config": {
                 "control-id": "C13",
-                "mitigates": [
+                "threats-mitigated": [
                   "harmful-output"
                 ]
               }
@@ -130,5 +130,8 @@
         }
       }
     }
-  ]
+  ],
+  "metadata": {
+    "c4-level": "container"
+  }
 }
