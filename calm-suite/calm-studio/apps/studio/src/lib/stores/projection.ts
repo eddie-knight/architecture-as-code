@@ -266,6 +266,10 @@ export function calmToFlow(
 				source: pair.source,
 				target: pair.target,
 				type: pair.variant,
+				// Containment is already shown by nesting the child inside the parent
+				// (parentId). Drawing a line as well makes for convoluted diagrams, so
+				// hide the edge — it stays in the data for a lossless round-trip.
+				hidden: CONTAINMENT_VARIANTS.has(pair.variant),
 				data
 			});
 		});

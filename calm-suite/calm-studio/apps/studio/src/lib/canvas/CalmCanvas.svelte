@@ -365,8 +365,10 @@
 		const edge = edges.find((e) => e.id === edgeId);
 		if (!edge) return;
 
+		// Containment is shown by nesting, not a line — hide the edge when it becomes
+		// a containment type (and show it again when it becomes a normal edge).
 		edges = edges.map((e) =>
-			e.id === edgeId ? { ...e, type: newType } : e
+			e.id === edgeId ? { ...e, type: newType, hidden: isContainmentType(newType) } : e
 		);
 
 		// If changing TO a containment type, establish containment

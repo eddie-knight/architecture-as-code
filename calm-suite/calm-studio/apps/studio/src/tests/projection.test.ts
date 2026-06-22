@@ -88,6 +88,38 @@ describe('calmToFlow', () => {
 	});
 });
 
+// ─── containment edges ─────────────────────────────────────────────────────────
+
+describe('containment is shown by nesting, not a line', () => {
+	const composedArch: CalmArchitecture = {
+		nodes: [
+			{ 'unique-id': 'sys-1', 'node-type': 'system', name: 'System', description: '' },
+			{ 'unique-id': 'svc-1', 'node-type': 'service', name: 'Service', description: '' },
+		],
+		relationships: [
+			{ 'unique-id': 'co-1', 'relationship-type': { 'composed-of': { container: 'sys-1', nodes: ['svc-1'] } } },
+		],
+	};
+
+	test('child is nested (parentId) and the composed-of edge is hidden', () => {
+		const { nodes, edges } = calmToFlow(composedArch);
+		expect(nodes.find((n) => n.id === 'svc-1')!.parentId).toBe('sys-1');
+		const coEdge = edges.find((e) => e.type === 'composed-of')!;
+		expect(coEdge).toBeDefined();
+		expect(coEdge.hidden).toBe(true);
+	});
+
+	test('the hidden edge still round-trips the composed-of relationship', () => {
+		const { nodes, edges } = calmToFlow(composedArch);
+		const rel = flowToCalm(nodes, edges).relationships.find((r) => 'composed-of' in r['relationship-type'])!;
+		expect(rel).toBeDefined();
+		const rt = rel['relationship-type'];
+		if (!('composed-of' in rt)) throw new Error('expected composed-of');
+		expect(rt['composed-of'].container).toBe('sys-1');
+		expect(rt['composed-of'].nodes).toEqual(['svc-1']);
+	});
+});
+
 // ─── flowToCalm tests ─────────────────────────────────────────────────────────
 
 describe('flowToCalm', () => {
