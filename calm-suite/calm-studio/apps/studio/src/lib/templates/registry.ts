@@ -108,7 +108,26 @@ import opengrisLocalDev from './opengris-local-dev.json';
 import opengrisMarketRisk from './opengris-market-risk.json';
 import opengrisScientificResearch from './opengris-scientific-research.json';
 import opengrisMultiCloud from './opengris-multi-cloud.json';
-import aigfMultiAgentRefArch from './aigf-multi-agent-ref-arch.json';
+import multiAgentContext from '../reference/multi-agent-ref-arch/context.arch.json';
+
+// The Multi-Agent Reference Architecture flagship template is the Tier-1 context
+// document of the CALM document series in lib/reference/multi-agent-ref-arch/.
+// It carries no _template block (it's a pure CALM doc); the template metadata is
+// attached here so the reference series stays clean and CLI-valid.
+const multiAgentRefArchTemplate = {
+	_template: {
+		id: 'multi-agent-ref-arch',
+		name: 'Multi-Agent Reference Architecture',
+		description:
+			'AIGF-aligned multi-agent reference architecture — the 8-layer context view. Each layer links to a detailed, deployable elaboration (see lib/reference/multi-agent-ref-arch).',
+		category: 'finos',
+		tags: ['finos', 'ai', 'multi-agent', 'aigf', 'ccc', 'governance', 'reference'],
+		version: '1.0.0',
+		author: 'FINOS',
+		sourceRef: 'https://github.com/finos/ai-governance-framework',
+	},
+	...multiAgentContext,
+};
 
 /**
  * Register all bundled templates (6 FluxNova + 4 OpenGRIS + the FINOS
@@ -126,5 +145,5 @@ export function initAllTemplates(): void {
 	registerTemplate(opengrisMarketRisk as CalmTemplate);
 	registerTemplate(opengrisScientificResearch as CalmTemplate);
 	registerTemplate(opengrisMultiCloud as CalmTemplate);
-	registerTemplate(aigfMultiAgentRefArch as unknown as CalmTemplate);
+	registerTemplate(multiAgentRefArchTemplate as unknown as CalmTemplate);
 }
