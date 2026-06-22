@@ -38,6 +38,7 @@
 		navigateToDoc,
 		navigateUpToDoc,
 		getDocStack,
+		getCurrentDocRef,
 		isDocNavigation,
 	} from '$lib/c4/c4State.svelte';
 	import {
@@ -141,6 +142,8 @@
 	let c4NavNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 	/** True while a document is loading — gates C4 buttons so a click can't race the load. */
 	let importing = $state(false);
+	/** Shows the dismissible "detailed views available" hint after a series loads. */
+	let c4SeriesHint = $state(false);
 
 	/** Reset all cross-document C4 navigation state (load/new/workspace-switch). */
 	function resetC4Navigation() {
@@ -149,6 +152,7 @@
 		c4DocNodes = [];
 		c4DocEdges = [];
 		c4DocLoading = false;
+		c4SeriesHint = false;
 		setC4NavNotice(null);
 		clearC4Documents();
 	}
@@ -389,6 +393,28 @@
 
 	// ─── Cross-document navigation (the multi-agent reference series) ──────────
 
+	/**
+	 * Tag nodes whose detailed-architecture link resolves to a registered document
+	 * so they show a drill affordance (the corner glyph + zoom cursor), in both
+	 * the editable and the read-only C4 views.
+	 */
+	function markDrillableNodes(list: Node[]): Node[] {
+		return list.map((n) => {
+			const ref = (n.data?.details as { 'detailed-architecture'?: string } | undefined)?.[
+				'detailed-architecture'
+			];
+			const drillable = ref ? resolveC4Document(ref) !== undefined : false;
+			const existing = typeof n.class === 'string' ? n.class : '';
+			const classes = existing.split(' ').filter((c) => c && c !== 'c4-drillable');
+			if (drillable) classes.push('c4-drillable');
+			return {
+				...n,
+				class: classes.length ? classes.join(' ') : undefined,
+				data: { ...n.data, c4Drillable: drillable },
+			};
+		});
+	}
+
 	/** Load a linked document into the read-only C4 navigation view. */
 	async function projectDocIntoC4View(doc: CalmArchitecture) {
 		const seq = ++c4NavSeq; // guard against a slow layout overwriting a newer nav
@@ -396,18 +422,20 @@
 		const positionMap = await layoutCalm(doc, new Set(), 'DOWN');
 		if (seq !== c4NavSeq) return; // superseded — discard this stale result
 		const projected = calmToFlow(doc, positionMap);
-		// Mark nodes whose detailed-architecture link resolves so they get a drill affordance.
-		c4DocNodes = projected.nodes.map((n) => {
-			const ref = (n.data?.details as { 'detailed-architecture'?: string } | undefined)?.[
-				'detailed-architecture'
-			];
-			if (!ref || !resolveC4Document(ref)) return n;
-			return { ...n, class: `${n.class ?? ''} c4-drillable`.trim(), data: { ...n.data, c4Drillable: true } };
-		});
+		c4DocNodes = markDrillableNodes(projected.nodes);
 		c4DocEdges = projected.edges;
 		c4DocLoading = false;
+		announceC4Location(doc);
 		await tick();
 		if (seq === c4NavSeq) canvas?.fitViewport?.();
+	}
+
+	/** Live-region announcement when the navigated document changes (a11y). */
+	let c4LiveMessage = $state('');
+	function announceC4Location(doc: CalmArchitecture) {
+		const root = doc.nodes?.[0]?.name ?? 'document';
+		const level = getC4Level();
+		c4LiveMessage = `${level ? level[0]!.toUpperCase() + level.slice(1) + ' view: ' : ''}${root}`;
 	}
 
 	function handleSeriesLevelChange(level: string | null) {
@@ -484,7 +512,27 @@
 			return;
 		}
 		setC4NavNotice(null);
+		c4SeriesHint = false; // they found the drill interaction
 		projectDocIntoC4View(target.doc);
+	}
+
+	/**
+	 * Double-clicking a drillable node in the editable canvas enters C4 navigation
+	 * and drills straight into its linked document — so the affordance works from
+	 * first load without the user first finding the C4 buttons.
+	 */
+	function handleNodeDoubleClick(node: Node) {
+		if (importing || !seriesActive || !node.data?.c4Drillable) return;
+		const root = resolveC4Document(C4_DEMO_ROOT_REF);
+		savedViewport = canvas?.saveViewport?.() ?? null;
+		enterDocNavigation(C4_DEMO_ROOT_REF, root?.title ?? 'Context', root?.level ?? 'context');
+		handleSeriesDrill(node);
+	}
+
+	/** Drill the selected node via keyboard (Enter/Space) — parity with double-click. */
+	function handleC4KeyDrill() {
+		if (!isC4Mode() || !c4SelectedNode) return;
+		handleC4DrillDown(c4SelectedNode);
 	}
 
 	// ─── Breadcrumb navigate handler ─────────────────────────────────────────
@@ -498,6 +546,32 @@
 		}
 		drillUpTo(index);
 		layoutC4View();
+	}
+
+	/**
+	 * Bridge from read-only navigation to editing: load the document currently in
+	 * view onto the editable canvas (keeping the series registered, so its drill
+	 * affordances and the C4 buttons still work). This is how a user gets from
+	 * "drill to the layer" to "apply governance to its nodes".
+	 */
+	async function handleEditCurrentDoc() {
+		const ref = getCurrentDocRef();
+		const target = ref ? resolveC4Document(ref) : undefined;
+		if (!target) return;
+		exitC4Mode(); // leave the read-only nav (series registry stays)
+		c4DocNodes = [];
+		c4DocEdges = [];
+		c4DocLoading = false;
+		pushSnapshot(nodes, edges);
+		applyFromJson(target.doc);
+		const positionMap = await layoutCalm(target.doc, new Set(), 'DOWN');
+		const projected = calmToFlow(target.doc, positionMap);
+		nodes = markDrillableNodes(projected.nodes);
+		edges = projected.edges;
+		markClean();
+		setC4NavNotice(`Editing ${target.title}. Apply governance from the inspector, or drill again.`);
+		await tick();
+		canvas?.fitViewport?.();
 	}
 
 	// ─── Import error state — set by importCalmFile on invalid JSON ──────────
@@ -544,6 +618,8 @@
 		if (templateId === 'multi-agent-ref-arch') {
 			registerC4DemoSeries();
 			seriesActive = true;
+			nodes = markDrillableNodes(nodes); // give the layer nodes their drill affordance
+			c4SeriesHint = true; // invite the user to drill in
 		}
 
 		// Template load doesn't bind to a file — mark clean but without filename
@@ -575,6 +651,18 @@
 	);
 	const selectedEdge = $derived(
 		selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) ?? null : null
+	);
+
+	/** The selected node within the C4 view (for keyboard drill). */
+	const c4SelectedNode = $derived(
+		isC4Mode() && selectedNodeId
+			? c4DisplayNodes.find((n) => n.data?.calmId === selectedNodeId || n.id === selectedNodeId) ?? null
+			: null
+	);
+
+	/** In series mode, which level buttons are reachable (others are disabled). */
+	const c4ReachableLevels = $derived(
+		!seriesActive ? null : isDocNavigation() ? getDocStack().map((d) => d.level) : ['context']
 	);
 
 	function handleSelectionChange(nodeId: string | null, edgeId: string | null) {
@@ -685,8 +773,9 @@
 		}
 
 		const projected = calmToFlow(model, positionMap);
-		// Preserve node selection state so SvelteFlow doesn't fire deselection
-		nodes = projected.nodes.map((n) =>
+		// Preserve node selection state so SvelteFlow doesn't fire deselection;
+		// re-mark drill affordances in case a details link was just authored.
+		nodes = markDrillableNodes(projected.nodes).map((n) =>
 			selectionMap.has(n.data?.calmId as string)
 				? { ...n, selected: true }
 				: n
@@ -1241,6 +1330,8 @@
 			isDirty={getIsDirty()}
 			c4Level={getC4Level()}
 			onc4levelchange={handleC4LevelChange}
+			c4SeriesMode={seriesActive}
+			c4ReachableLevels={c4ReachableLevels}
 			showScalerTomlExport={showScalerTomlExport}
 			flows={flows}
 			activeFlowId={activeFlowId}
@@ -1283,6 +1374,25 @@
 			</div>
 		{/if}
 
+		{#if c4SeriesHint}
+			<div class="pack-banner" role="status">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+					<rect x="3" y="3" width="13" height="13" rx="2" />
+					<path d="M8 21h10a2 2 0 0 0 2-2V9" />
+				</svg>
+				<span class="pack-banner-message">Detailed views available — double-click a layer to drill in, or use Context / Container / Component.</span>
+				<button
+					type="button"
+					class="pack-banner-dismiss"
+					onclick={() => (c4SeriesHint = false)}
+					aria-label="Dismiss detailed-views hint"
+				>Dismiss</button>
+			</div>
+		{/if}
+
+		<!-- a11y: announce the navigated document when it changes -->
+		<div class="sr-only" aria-live="polite">{c4LiveMessage}</div>
+
 		<!-- Main content: three-column canvas + bottom code panel + validation drawer -->
 		<PaneGroup direction="vertical" class="main-pane-group">
 			<!-- Top: Three-column layout (palette | canvas | properties) -->
@@ -1299,6 +1409,7 @@
 
 					<!-- Center: Canvas area -->
 					<Pane defaultSize={70}>
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<div
 							class="canvas-pane"
 							class:c4-context={getC4Level() === 'context'}
@@ -1306,6 +1417,12 @@
 							class:c4-component={getC4Level() === 'component'}
 							class:has-arch-decorator={hasArchDecorator}
 							role="main"
+							onkeydown={(e) => {
+								if (isC4Mode() && e.key === 'Enter' && c4SelectedNode) {
+									e.preventDefault();
+									handleC4KeyDrill();
+								}
+							}}
 						>
 							<!-- C4 Breadcrumb navigation bar (visible only in C4 mode) -->
 							{#if isC4Mode()}
@@ -1319,6 +1436,9 @@
 										: getC4DrillStack()}
 									onnavigate={handleBreadcrumbNavigate}
 									levelBadge={getC4Level()!.charAt(0).toUpperCase() + getC4Level()!.slice(1)}
+									oneditdocument={isDocNavigation() && getDocStack().length > 1
+										? handleEditCurrentDoc
+										: undefined}
 								/>
 							{/if}
 							{#if c4NavNotice}
@@ -1414,6 +1534,7 @@
 										bind:edges
 										onplacenode={handlePalettePlace}
 										onselectionchange={handleSelectionChange}
+										ondblclicknode={handleNodeDoubleClick}
 										onfileimport={importCalmFile}
 										oncanvaschange={markDirty}
 									/>
@@ -1669,9 +1790,42 @@
 		border-color: #854d0e;
 	}
 
-	/* Nodes that link to a detailed document get a drill affordance in C4 view. */
+	/* Nodes that link to a detailed document get a drill affordance (a "nested
+	   document" corner glyph = there's another document behind this node). */
 	:global(.svelte-flow__node.c4-drillable) {
 		cursor: zoom-in;
+	}
+	:global(.svelte-flow__node.c4-drillable::after) {
+		content: '';
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		width: 14px;
+		height: 14px;
+		border-radius: 3px;
+		background-color: #6366f1;
+		/* two offset rounded squares — a document nested behind the node */
+		-webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'><rect x='8' y='3' width='13' height='13' rx='2'/><path d='M16 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2'/></svg>") center / 12px no-repeat;
+		mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'><rect x='8' y='3' width='13' height='13' rx='2'/><path d='M16 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2'/></svg>") center / 12px no-repeat;
+		opacity: 0.85;
+		pointer-events: none;
+	}
+	:global(.svelte-flow__node.c4-drillable:hover) {
+		outline: 2px solid rgba(99, 102, 241, 0.5);
+		outline-offset: 1px;
+		border-radius: 6px;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
