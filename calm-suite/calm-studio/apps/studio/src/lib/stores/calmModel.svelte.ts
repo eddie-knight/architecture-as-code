@@ -18,6 +18,7 @@
 import type { Node, Edge } from '@xyflow/svelte';
 import type {
 	CalmArchitecture,
+	CalmControls,
 	CalmDecorator,
 	CalmInterface,
 	CalmNode,
@@ -301,6 +302,102 @@ export function removeDecoratorFromElement(uniqueId: string, elementId: string):
 /** All decorators whose `applies-to` includes the given element unique-id. */
 export function decoratorsForElement(elementId: string): CalmDecorator[] {
 	return decoratorList().filter((d) => d['applies-to'].includes(elementId));
+}
+
+// ─── Attestation (CALM controls) ────────────────────────────────────────────
+
+/** An attestation that a Gemara control has been implemented on an element. */
+export interface ControlAttestation {
+	/** The Gemara control (or requirement) id being attested, e.g. CCC.MARefArc.CN01. */
+	controlId: string;
+	/** The guideline this control satisfies — groups attestations per guideline. */
+	guidelineId?: string;
+	/** Durable citation for the control (e.g. its grc.store coordinate). */
+	requirementUrl: string;
+	name?: string;
+	description?: string;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+	return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** A control-detail's `config` object, if present (the detail type is a union). */
+function reqConfig(r: unknown): Record<string, unknown> | undefined {
+	const cfg = isRecord(r) ? (r as { config?: unknown }).config : undefined;
+	return isRecord(cfg) ? cfg : undefined;
+}
+
+/** CALM controls key for an attestation — grouped under the guideline it attests. */
+function attestationKey(a: ControlAttestation): string {
+	const base = (a.guidelineId ?? 'attested').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+	return base || 'attested';
+}
+
+/** Merge an attestation into a controls block (idempotent by control-id per key). */
+function applyAttestation(controls: CalmControls | undefined, a: ControlAttestation): CalmControls {
+	const key = attestationKey(a);
+	const next: CalmControls = { ...(controls ?? {}) };
+	const entry = next[key] ?? {
+		description: a.guidelineId ? `Attested controls for ${a.guidelineId}` : 'Attested controls',
+		requirements: [],
+	};
+	const reqs = [...(entry.requirements ?? [])];
+	const already = reqs.some((r) => reqConfig(r)?.['control-id'] === a.controlId);
+	if (!already) {
+		reqs.push({
+			'requirement-url': a.requirementUrl,
+			config: {
+				'control-id': a.controlId,
+				attested: true,
+				...(a.guidelineId !== undefined ? { 'attested-for': a.guidelineId } : {}),
+				...(a.name !== undefined ? { name: a.name } : {}),
+				...(a.description !== undefined ? { description: a.description } : {}),
+			},
+		});
+	}
+	next[key] = { ...entry, requirements: reqs };
+	return next;
+}
+
+function removeAttestation(controls: CalmControls | undefined, controlId: string): CalmControls | undefined {
+	if (!controls) return undefined;
+	const next: CalmControls = {};
+	for (const [key, entry] of Object.entries(controls)) {
+		const reqs = (entry.requirements ?? []).filter((r) => reqConfig(r)?.['control-id'] !== controlId);
+		if (reqs.length > 0) next[key] = { ...entry, requirements: reqs };
+	}
+	return Object.keys(next).length > 0 ? next : undefined;
+}
+
+function nodeControls(nodeId: string): CalmControls | undefined {
+	const n = model.nodes.find((x) => x['unique-id'] === nodeId) as { controls?: CalmControls } | undefined;
+	return n?.controls;
+}
+
+/** Attest a control as implemented on a node (writes node `controls`). */
+export function attestControlOnNode(nodeId: string, a: ControlAttestation): void {
+	updateNodeProperty(nodeId, 'controls', applyAttestation(nodeControls(nodeId), a));
+}
+
+/** Remove a node-level attestation by control-id. */
+export function unattestControlOnNode(nodeId: string, controlId: string): void {
+	const next = removeAttestation(nodeControls(nodeId), controlId);
+	updateNodeProperty(nodeId, 'controls', next ?? {});
+}
+
+/** Attest a control at architecture (document) scope. */
+export function attestArchControl(a: ControlAttestation): void {
+	model = { ...model, controls: applyAttestation((model as { controls?: CalmControls }).controls, a) };
+}
+
+/** Whether a control-id is attested on a node. */
+export function isControlAttestedOnNode(nodeId: string, controlId: string): boolean {
+	const c = nodeControls(nodeId);
+	if (!c) return false;
+	return Object.values(c).some((entry) =>
+		(entry.requirements ?? []).some((r) => reqConfig(r)?.['control-id'] === controlId),
+	);
 }
 
 // ─── Test utilities ───────────────────────────────────────────────────────────

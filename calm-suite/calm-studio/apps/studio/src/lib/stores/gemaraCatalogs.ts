@@ -18,9 +18,12 @@
 import {
 	catalogVersionUrl,
 	getCatalog,
+	getCatalogVersion,
 	parseCatalogMetadata,
+	parseControlCatalog,
 	GemaraParseError,
 	type GemaraCatalogRef,
+	type GemaraControlCatalog,
 	type HubClientOptions
 } from '@calmstudio/calm-core';
 import { parse as parseYaml } from 'yaml';
@@ -33,6 +36,7 @@ export interface LoadedCatalog {
 type RefCoords = Pick<GemaraCatalogRef, 'namespace' | 'catalogId' | 'version'>;
 
 const cache = new Map<string, LoadedCatalog>();
+const controlCache = new Map<string, GemaraControlCatalog>();
 
 function readEnv(key: string): string | undefined {
 	const env = import.meta.env as unknown as Record<string, string | undefined>;
@@ -71,6 +75,26 @@ export function getCachedCatalog(ref: RefCoords): LoadedCatalog | undefined {
 
 export function clearCatalogCache(): void {
 	cache.clear();
+	controlCache.clear();
+}
+
+/**
+ * Fetch + parse a control catalog's FULL body (controls with their
+ * guidelines/threats refs + assessment-requirements), cached. Unlike
+ * loadFromRef (metadata only), this is what the Governance view needs to join
+ * controls to the guidelines they satisfy.
+ */
+export async function loadControlCatalogFull(
+	ref: { namespace: string; catalogId: string; version: string },
+	client: HubClientOptions | undefined = fetchClient()
+): Promise<GemaraControlCatalog> {
+	const key = refKey(ref);
+	const hit = controlCache.get(key);
+	if (hit) return hit;
+	const { body } = await getCatalogVersion(ref.namespace, ref.catalogId, ref.version, client);
+	const cat = parseControlCatalog(body);
+	controlCache.set(key, cat);
+	return cat;
 }
 
 /**
