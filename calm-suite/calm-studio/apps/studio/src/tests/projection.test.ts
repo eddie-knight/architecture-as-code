@@ -145,6 +145,30 @@ describe('flowToCalm', () => {
 		const result = flowToCalm(nodes, edges);
 		expect(result.nodes[0].customMetadata).toEqual({ team: 'platform', env: 'prod' });
 	});
+
+	test('preserves node.details (detailed-architecture / required-pattern) round-trip', () => {
+		const details = {
+			'detailed-architecture': 'https://calm.finos.org/marefarch/agent-layer.arch.json',
+			'required-pattern': 'https://calm.finos.org/marefarch/agent-layer.pattern.json',
+		};
+		const arch: CalmArchitecture = {
+			nodes: [{ 'unique-id': 'agent-layer', 'node-type': 'system', name: 'Agent Layer', description: 'x', details }],
+			relationships: [],
+		};
+		const { nodes, edges } = calmToFlow(arch);
+		// carried into canvas data, and survives canvas → model
+		expect((nodes[0]!.data as { details?: unknown }).details).toEqual(details);
+		expect(flowToCalm(nodes, edges).nodes[0]!.details).toEqual(details);
+	});
+
+	test('does not invent an empty details block for nodes without one', () => {
+		const arch: CalmArchitecture = {
+			nodes: [{ 'unique-id': 'svc', 'node-type': 'service', name: 'Svc', description: 'x' }],
+			relationships: [],
+		};
+		const { nodes, edges } = calmToFlow(arch);
+		expect(flowToCalm(nodes, edges).nodes[0]!).not.toHaveProperty('details');
+	});
 });
 
 // ─── Extension pack projection tests ──────────────────────────────────────────

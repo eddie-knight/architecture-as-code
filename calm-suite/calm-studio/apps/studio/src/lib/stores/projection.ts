@@ -212,7 +212,8 @@ export function calmToFlow(
 				customMetadata: cn.customMetadata ?? {},
 				controls: cn.controls,
 				'data-classification': cn['data-classification'],
-				metadata: cn.metadata
+				metadata: cn.metadata,
+				details: cn.details
 			}
 		};
 
@@ -295,6 +296,7 @@ export function flowToCalm(nodes: Node[], edges: Edge[]): CalmArchitecture {
 			controls?: CalmControls;
 			'data-classification'?: string;
 			metadata?: Record<string, unknown>;
+			details?: { 'detailed-architecture'?: string; 'required-pattern'?: string };
 		};
 
 		const node: CalmNode = {
@@ -311,6 +313,9 @@ export function flowToCalm(nodes: Node[], edges: Edge[]): CalmArchitecture {
 		if (d.controls && Object.keys(d.controls).length > 0) node.controls = d.controls;
 		if (d['data-classification']) node['data-classification'] = d['data-classification'];
 		if (d.metadata && Object.keys(d.metadata).length > 0) node.metadata = d.metadata;
+		if (d.details && (d.details['detailed-architecture'] || d.details['required-pattern'])) {
+			node.details = d.details;
+		}
 
 		return node;
 	});
