@@ -53,6 +53,8 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 			props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store', onmutate: vi.fn() },
 		});
 
+		// Guidance catalogs fold up — expand the AIGF group first.
+		await fireEvent.click(await utils.findByText('FINOS AI Governance Framework'));
 		// AIR-PREV-002 is recommended for ai:vector-store; expand it.
 		const head = await utils.findByText('Data Filtering From External Knowledge Bases');
 		await fireEvent.click(head);
@@ -71,7 +73,8 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(controlBody), { status: 200 })));
 		const utils = render(GovernanceView, { props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store' } });
 		await fireEvent.click(await utils.findByRole('button', { name: /apply governance/i }));
-		// guidance is now incorporated → the recommended AIGF guideline appears
+		// guidance is now incorporated → its catalog group appears; expand it.
+		await fireEvent.click(await utils.findByText('FINOS AI Governance Framework'));
 		expect(await utils.findByText('Data Filtering From External Knowledge Bases')).toBeTruthy();
 	});
 

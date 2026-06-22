@@ -28,9 +28,19 @@ export interface GovernanceGuideline {
 	controls: GovernanceControl[];
 }
 
-export interface GovernanceView {
+/** One guidance catalog (AIGF, NIST 800-53…) with its joined guidelines. */
+export interface GovernanceCatalogGroup {
+	/** The guidance catalog's id (matches the gemara-link catalog.id). */
+	id: string;
+	title: string;
 	guidelines: GovernanceGuideline[];
-	/** Guidelines that have at least one satisfying control, out of the total. */
+	coverage: { withControls: number; total: number };
+}
+
+export interface GovernanceView {
+	/** One group per attached guidance catalog (the folding unit in the UI). */
+	guidanceCatalogs: GovernanceCatalogGroup[];
+	/** Overall guidelines-with-controls across all guidance catalogs. */
 	coverage: { withControls: number; total: number };
 }
 
@@ -42,16 +52,25 @@ export interface ControlCatalogInput {
 	citationUrl?: string;
 }
 
-export interface BuildGovernanceViewInput {
+/** A guidance catalog and the guidelines it contributes. */
+export interface GuidanceCatalogInput {
+	id: string;
+	title: string;
 	guidelines: GemaraGuideline[];
+}
+
+export interface BuildGovernanceViewInput {
+	guidanceCatalogs: GuidanceCatalogInput[];
 	/** Guideline ids recommended for the selected node-type ('' set ⇒ arch scope). */
 	recommendedIds?: ReadonlySet<string>;
 	controlCatalogs: ControlCatalogInput[];
 }
 
 /**
- * Index controls by the guideline ids they reference, then present guidelines
- * recommended-first (single, de-duplicated ordering — not two sections).
+ * Index controls by the guideline ids they reference, then present each guidance
+ * catalog as its own group — guidelines recommended-first, with the controls that
+ * satisfy them nested underneath (the canonical control.guidelines join). Controls
+ * from any catalog can satisfy guidelines from any catalog.
  */
 export function buildGovernanceView(input: BuildGovernanceViewInput): GovernanceView {
 	const recommended = input.recommendedIds ?? new Set<string>();
@@ -74,15 +93,25 @@ export function buildGovernanceView(input: BuildGovernanceViewInput): Governance
 		}
 	}
 
-	const guidelines: GovernanceGuideline[] = input.guidelines
-		.map((g) => ({
-			guideline: g,
-			recommended: recommended.has(g.id),
-			controls: byGuideline.get(g.id) ?? [],
-		}))
-		// recommended first, otherwise stable (original guidance order).
-		.sort((a, b) => Number(b.recommended) - Number(a.recommended));
+	const guidanceCatalogs: GovernanceCatalogGroup[] = input.guidanceCatalogs.map((cat) => {
+		const guidelines: GovernanceGuideline[] = cat.guidelines
+			.map((g) => ({
+				guideline: g,
+				recommended: recommended.has(g.id),
+				controls: byGuideline.get(g.id) ?? [],
+			}))
+			// recommended first, otherwise stable (original guidance order).
+			.sort((a, b) => Number(b.recommended) - Number(a.recommended));
+		const withControls = guidelines.filter((g) => g.controls.length > 0).length;
+		return { id: cat.id, title: cat.title, guidelines, coverage: { withControls, total: guidelines.length } };
+	});
 
-	const withControls = guidelines.filter((g) => g.controls.length > 0).length;
-	return { guidelines, coverage: { withControls, total: guidelines.length } };
+	const coverage = guidanceCatalogs.reduce(
+		(acc, c) => ({
+			withControls: acc.withControls + c.coverage.withControls,
+			total: acc.total + c.coverage.total,
+		}),
+		{ withControls: 0, total: 0 },
+	);
+	return { guidanceCatalogs, coverage };
 }

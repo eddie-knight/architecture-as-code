@@ -13,12 +13,16 @@ import {
 	BUILTIN_GUIDANCE_PROVIDERS,
 	GEMARA_ARCHITECTURE_SCOPE,
 	gemaraLinksForElement,
-	type GemaraGuideline,
 	type GemaraLink,
 } from '@calmstudio/calm-core';
 import { getModel } from '$lib/stores/calmModel.svelte';
 import { loadControlCatalogFull } from '$lib/stores/gemaraCatalogs';
-import { buildGovernanceView, type ControlCatalogInput, type GovernanceView } from './governanceModel';
+import {
+	buildGovernanceView,
+	type ControlCatalogInput,
+	type GuidanceCatalogInput,
+	type GovernanceView,
+} from './governanceModel';
 
 /** Links applying to the element, plus those incorporated at architecture scope. */
 function effectiveLinks(elementId: string): GemaraLink[] {
@@ -44,13 +48,19 @@ export async function loadGovernance(
 ): Promise<GovernanceView> {
 	const links = effectiveLinks(elementId);
 
-	// Guidance — from matched offline built-in providers (v1: built-ins only).
-	const guidelines: GemaraGuideline[] = [];
+	// Guidance — one group per attached guidance catalog (matched offline built-in
+	// providers; v1: built-ins only). Keeping them grouped lets the UI fold each
+	// catalog (AIGF, NIST…) separately rather than interleaving one flat list.
+	const guidanceCatalogs: GuidanceCatalogInput[] = [];
 	const recommendedIds = new Set<string>();
 	for (const g of links.filter((l) => l.artifact === 'guidance')) {
 		const provider = BUILTIN_GUIDANCE_PROVIDERS.find((p) => p.catalogRef.catalogId === g.catalog.id);
 		if (!provider) continue;
-		guidelines.push(...provider.guidelines());
+		guidanceCatalogs.push({
+			id: g.catalog.id,
+			title: g.catalog.title ?? provider.label ?? g.catalog.id,
+			guidelines: provider.guidelines(),
+		});
 		if (nodeType && provider.recommendedGuidelineIds) {
 			for (const id of provider.recommendedGuidelineIds(nodeType)) recommendedIds.add(id);
 		}
@@ -77,5 +87,5 @@ export async function loadGovernance(
 		}
 	}
 
-	return buildGovernanceView({ guidelines, recommendedIds, controlCatalogs });
+	return buildGovernanceView({ guidanceCatalogs, recommendedIds, controlCatalogs });
 }

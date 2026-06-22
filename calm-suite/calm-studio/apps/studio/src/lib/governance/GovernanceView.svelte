@@ -14,14 +14,20 @@
 		unattestControlOnNode,
 		isControlAttestedOnNode,
 		upsertDecorator,
+		removeDecoratorFromElement,
 		getModel,
 	} from '$lib/stores/calmModel.svelte';
 	import {
 		aigfGuidanceProvider,
 		buildGemaraDecorator,
+		mergeDecoratorAppliesTo,
+		gemaraLinksForElement,
 		GEMARA_ARCHITECTURE_SCOPE,
+		type GemaraArtifactKind,
+		type GemaraLink,
+		type CalmDecorator,
 	} from '@calmstudio/calm-core';
-	import CatalogAttachSection from '$lib/properties/CatalogAttachSection.svelte';
+	import GemaraCatalogPicker from '$lib/properties/GemaraCatalogPicker.svelte';
 	import { loadGovernance } from './loadGovernance';
 	import type { GovernanceControl, GovernanceView } from './governanceModel';
 
@@ -47,7 +53,37 @@
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 	let expanded = $state<Set<string>>(new Set());
+	let expandedCatalogs = $state<Set<string>>(new Set());
 	let reqToken = 0;
+
+	/** Catalogs are governance-wide, so manage them at architecture scope. */
+	const MANAGE_SCOPE = GEMARA_ARCHITECTURE_SCOPE;
+
+	// Which catalog references are attached (this node's, plus inherited arch-wide).
+	const attachedLinks = $derived.by<GemaraLink[]>(() => {
+		const decorators = getModel().decorators;
+		const ids =
+			elementId === GEMARA_ARCHITECTURE_SCOPE ? [GEMARA_ARCHITECTURE_SCOPE] : [elementId, GEMARA_ARCHITECTURE_SCOPE];
+		const seen = new Set<string>();
+		const out: GemaraLink[] = [];
+		for (const id of ids) {
+			for (const l of gemaraLinksForElement(decorators, id)) {
+				if (!seen.has(l.uniqueId)) {
+					seen.add(l.uniqueId);
+					out.push(l);
+				}
+			}
+		}
+		return out;
+	});
+	const controlLinks = $derived(attachedLinks.filter((l) => l.artifact === 'requirements'));
+	const guidanceLinkById = $derived(
+		new Map(attachedLinks.filter((l) => l.artifact === 'guidance').map((l) => [l.catalog.id, l])),
+	);
+
+	// Add-reference picker state.
+	let pickerArtifact = $state<GemaraArtifactKind | null>(null);
+	let addMenuOpen = $state(false);
 
 	$effect(() => {
 		const eid = elementId;
@@ -88,11 +124,39 @@
 		onmutate?.();
 	}
 
+	function chooseAdd(artifact: GemaraArtifactKind) {
+		addMenuOpen = false;
+		pickerArtifact = artifact;
+	}
+
+	function handleAttached(decorators: CalmDecorator[]) {
+		const existing = getModel().decorators ?? [];
+		for (const d of decorators) {
+			const prior = existing.find((e) => e['unique-id'] === d['unique-id']);
+			upsertDecorator(mergeDecoratorAppliesTo(prior, d));
+		}
+		pickerArtifact = null;
+		onmutate?.();
+	}
+
+	/** Remove a catalog reference entirely (from every scope it applies to). */
+	function removeCatalog(link: GemaraLink) {
+		for (const scope of [...link.appliesTo]) removeDecoratorFromElement(link.uniqueId, scope);
+		onmutate?.();
+	}
+
 	function toggle(id: string) {
 		const next = new Set(expanded);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
 		expanded = next;
+	}
+
+	function toggleCatalog(id: string) {
+		const next = new Set(expandedCatalogs);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		expandedCatalogs = next;
 	}
 
 	function toggleAttest(gc: GovernanceControl, guidelineId: string) {
@@ -112,87 +176,350 @@
 </script>
 
 <div class="gov">
-	{#if loading && !view}
-		<p class="hint">Loading governance…</p>
-	{:else if error}
-		<p class="err" role="alert">{error}</p>
-	{:else if !view || view.guidelines.length === 0}
-		<p class="hint">
-			Connect this architecture to FINOS governance: AIGF guidance and the CCC controls that
-			satisfy it, joined automatically.
-		</p>
-		<button class="apply" onclick={applyDefaultGovernance}>Apply governance (AIGF + CCC MARefArch)</button>
-	{:else}
-		<div class="coverage">
-			<span class="cov-num">{view.coverage.withControls}/{view.coverage.total}</span>
-			<span class="cov-label">guidelines with controls</span>
-		</div>
-
-		<div class="g-list">
-			{#each view.guidelines as g (g.guideline.id)}
-				<div class="g-item">
-					<button class="g-head" onclick={() => toggle(g.guideline.id)} aria-expanded={expanded.has(g.guideline.id)}>
-						<span class="chevron" class:open={expanded.has(g.guideline.id)}>▸</span>
-						<span class="g-title">{g.guideline.title ?? g.guideline.id}</span>
-						{#if g.recommended}<span class="rec">recommended</span>{/if}
-						<span class="g-count">{g.controls.length}</span>
-					</button>
-					{#if expanded.has(g.guideline.id)}
-						<div class="g-body">
-							<div class="g-id">{g.guideline.id}{g.guideline.objective ? ` — ${g.guideline.objective}` : ''}</div>
-							{#if g.controls.length === 0}
-								<p class="hint sm">No incorporated control satisfies this guideline yet.</p>
-							{:else}
-								{#each g.controls as gc (gc.catalogId + gc.control.id)}
-									<div class="ctrl">
-										<div class="ctrl-head">
-											<span class="ctrl-id">{gc.control.id}</span>
-											{#if gc.control.title}<span class="ctrl-title">{gc.control.title}</span>{/if}
-											<button
-												class="attest"
-												class:on={isControlAttestedOnNode(elementId, gc.control.id)}
-												onclick={() => toggleAttest(gc, g.guideline.id)}
-											>
-												{isControlAttestedOnNode(elementId, gc.control.id) ? '✓ Attested' : 'Mark implemented'}
-											</button>
-										</div>
-										{#if gc.control.assessmentRequirements?.length}
-											<ul class="ars">
-												{#each gc.control.assessmentRequirements as ar (ar.id)}
-													<li><span class="ar-id">{ar.id}</span> {ar.text ?? ''}</li>
-												{/each}
-											</ul>
-										{/if}
-									</div>
-								{/each}
-							{/if}
-						</div>
-					{/if}
+	<!-- Add Reference — pinned at top so attaching multiple catalogs is obvious. -->
+	<div class="gov-top">
+		<div class="add-wrap">
+			<button class="add-ref" onclick={() => (addMenuOpen = !addMenuOpen)} aria-expanded={addMenuOpen} disabled={!onmutate}>
+				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+					<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+				</svg>
+				Add Reference
+			</button>
+			{#if addMenuOpen}
+				<div class="add-menu" role="menu">
+					<button role="menuitem" onclick={() => chooseAdd('guidance')}>Guidance catalog <span>AIGF, NIST 800-53…</span></button>
+					<button role="menuitem" onclick={() => chooseAdd('requirements')}>Control catalog <span>CCC…</span></button>
 				</div>
+			{/if}
+		</div>
+		{#if view && view.guidanceCatalogs.length > 0}
+			<span class="overall" title="Guidelines with a satisfying control, across all guidance catalogs">
+				{view.coverage.withControls}/{view.coverage.total} with controls
+			</span>
+		{/if}
+	</div>
+
+	<!-- Attached control catalogs (the satisfying layer) as provenance chips. -->
+	{#if controlLinks.length > 0}
+		<div class="chips">
+			{#each controlLinks as link (link.uniqueId)}
+				<span class="chip">
+					<span class="chip-label" title={link.catalog.id}>{link.catalog.title ?? link.catalog.id}</span>
+					{#if !link.verified}<span class="chip-flag" title="Fetched without provenance verification">unverified</span>{/if}
+					{#if onmutate}
+						<button class="chip-x" onclick={() => removeCatalog(link)} aria-label="Remove control catalog {link.catalog.id}" title="Remove">✕</button>
+					{/if}
+				</span>
 			{/each}
 		</div>
 	{/if}
 
-	{#if elementId && elementId !== '@architecture'}
-		<div class="attach-footer">
-			<CatalogAttachSection {elementId} artifact="requirements" label="control catalog for this node" {onmutate} />
-		</div>
+	{#if loading && !view}
+		<p class="hint">Loading governance…</p>
+	{:else if error}
+		<p class="err" role="alert">{error}</p>
+	{:else if !view || view.guidanceCatalogs.length === 0}
+		<p class="hint">
+			No guidance attached yet. Use <strong>Add Reference</strong>, or start with the FINOS
+			bundle — AIGF guidance + the CCC controls that satisfy it, joined automatically.
+		</p>
+		<button class="apply" onclick={applyDefaultGovernance}>Apply governance (AIGF + CCC MARefArch)</button>
+	{:else}
+		<!-- One collapsible group per guidance catalog (the folding unit). -->
+		{#each view.guidanceCatalogs as cat (cat.id)}
+			{@const link = guidanceLinkById.get(cat.id)}
+			<div class="cat">
+				<div class="cat-head">
+					<button class="cat-toggle" onclick={() => toggleCatalog(cat.id)} aria-expanded={expandedCatalogs.has(cat.id)}>
+						<span class="chevron" class:open={expandedCatalogs.has(cat.id)}>▸</span>
+						<span class="cat-title">{cat.title}</span>
+						{#if link && !link.verified}<span class="chip-flag" title="unverified">unverified</span>{/if}
+						<span class="cat-cov">{cat.coverage.withControls}/{cat.coverage.total}</span>
+					</button>
+					{#if link && onmutate}
+						<button class="cat-x" onclick={() => removeCatalog(link)} aria-label="Remove guidance catalog {cat.title}" title="Remove">✕</button>
+					{/if}
+				</div>
+				{#if expandedCatalogs.has(cat.id)}
+					<div class="g-list">
+						{#each cat.guidelines as g (g.guideline.id)}
+							<div class="g-item">
+								<button class="g-head" onclick={() => toggle(g.guideline.id)} aria-expanded={expanded.has(g.guideline.id)}>
+									<span class="chevron" class:open={expanded.has(g.guideline.id)}>▸</span>
+									<span class="g-title">{g.guideline.title ?? g.guideline.id}</span>
+									{#if g.recommended}<span class="rec">recommended</span>{/if}
+									<span class="g-count">{g.controls.length}</span>
+								</button>
+								{#if expanded.has(g.guideline.id)}
+									<div class="g-body">
+										<div class="g-id">{g.guideline.id}{g.guideline.objective ? ` — ${g.guideline.objective}` : ''}</div>
+										{#if g.controls.length === 0}
+											<p class="hint sm">No incorporated control satisfies this guideline yet.</p>
+										{:else}
+											{#each g.controls as gc (gc.catalogId + gc.control.id)}
+												<div class="ctrl">
+													<div class="ctrl-head">
+														<span class="ctrl-id">{gc.control.id}</span>
+														{#if gc.control.title}<span class="ctrl-title">{gc.control.title}</span>{/if}
+														<button
+															class="attest"
+															class:on={isControlAttestedOnNode(elementId, gc.control.id)}
+															onclick={() => toggleAttest(gc, g.guideline.id)}
+														>
+															{isControlAttestedOnNode(elementId, gc.control.id) ? '✓ Attested' : 'Mark implemented'}
+														</button>
+													</div>
+													{#if gc.control.assessmentRequirements?.length}
+														<ul class="ars">
+															{#each gc.control.assessmentRequirements as ar (ar.id)}
+																<li><span class="ar-id">{ar.id}</span> {ar.text ?? ''}</li>
+															{/each}
+														</ul>
+													{/if}
+												</div>
+											{/each}
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/each}
 	{/if}
 </div>
 
+{#if pickerArtifact}
+	<GemaraCatalogPicker
+		elementId={MANAGE_SCOPE}
+		artifact={pickerArtifact}
+		onbind={handleAttached}
+		oncancel={() => (pickerArtifact = null)}
+	/>
+{/if}
+
 <style>
-	.attach-footer {
-		margin-top: 4px;
-		border-top: 1px solid var(--color-border, #e2e8f0);
-	}
-	:global(.dark) .attach-footer {
-		border-color: #1e293b;
-	}
 	.gov {
 		padding: 10px 12px;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+	}
+	/* ─── Add Reference header ─────────────────────────────────────── */
+	.gov-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding-bottom: 6px;
+		border-bottom: 1px solid var(--color-border, #e2e8f0);
+	}
+	:global(.dark) .gov-top {
+		border-color: #1e293b;
+	}
+	.add-wrap {
+		position: relative;
+	}
+	.add-ref {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 12px;
+		font-weight: 600;
+		padding: 5px 10px;
+		border-radius: 6px;
+		border: 1px solid var(--color-accent, #6366f1);
+		background: none;
+		color: var(--color-accent, #6366f1);
+		cursor: pointer;
+	}
+	.add-ref:hover:not(:disabled) {
+		background: rgba(99, 102, 241, 0.08);
+	}
+	.add-ref:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	:global(.dark) .add-ref {
+		color: #818cf8;
+		border-color: #818cf8;
+	}
+	.add-menu {
+		position: absolute;
+		top: calc(100% + 4px);
+		left: 0;
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		min-width: 210px;
+		background: var(--color-surface, #fff);
+		border: 1px solid var(--color-border, #e2e8f0);
+		border-radius: 7px;
+		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+		overflow: hidden;
+	}
+	:global(.dark) .add-menu {
+		background: #111827;
+		border-color: #334155;
+	}
+	.add-menu button {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 1px;
+		padding: 7px 10px;
+		font-size: 12px;
+		font-weight: 600;
+		background: none;
+		border: none;
+		text-align: left;
+		cursor: pointer;
+		color: var(--color-text-primary, #1e293b);
+	}
+	.add-menu button:hover {
+		background: var(--color-surface-secondary, #f8fafc);
+	}
+	:global(.dark) .add-menu button {
+		color: #e2e8f0;
+	}
+	:global(.dark) .add-menu button:hover {
+		background: #0f172a;
+	}
+	.add-menu button span {
+		font-size: 10px;
+		font-weight: 400;
+		color: var(--color-text-tertiary, #94a3b8);
+	}
+	.overall {
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--color-accent, #6366f1);
+		white-space: nowrap;
+	}
+	/* ─── Control catalog chips ────────────────────────────────────── */
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 4px 2px 8px;
+		font-size: 11px;
+		border-radius: 12px;
+		background: var(--color-surface-secondary, #f1f5f9);
+		color: var(--color-text-secondary, #475569);
+	}
+	:global(.dark) .chip {
+		background: #1e293b;
+		color: #cbd5e1;
+	}
+	.chip-label {
+		max-width: 160px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chip-flag {
+		font-size: 8px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: #b45309;
+		background: rgba(180, 83, 9, 0.12);
+		padding: 1px 4px;
+		border-radius: 4px;
+	}
+	:global(.dark) .chip-flag {
+		color: #fbbf24;
+		background: rgba(251, 191, 36, 0.12);
+	}
+	.chip-x,
+	.cat-x {
+		width: 16px;
+		height: 16px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 10px;
+		background: none;
+		border: none;
+		cursor: pointer;
+		color: var(--color-text-tertiary, #94a3b8);
+		border-radius: 4px;
+		flex-shrink: 0;
+	}
+	.chip-x:hover,
+	.cat-x:hover {
+		color: #ef4444;
+		background: rgba(239, 68, 68, 0.08);
+	}
+	/* ─── Guidance catalog group ───────────────────────────────────── */
+	.cat {
+		border: 1px solid var(--color-border, #e2e8f0);
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	:global(.dark) .cat {
+		border-color: #334155;
+	}
+	.cat-head {
+		display: flex;
+		align-items: center;
+		background: var(--color-surface-secondary, #f1f5f9);
+	}
+	:global(.dark) .cat-head {
+		background: #0f1320;
+	}
+	.cat-toggle {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 8px;
+		background: none;
+		border: none;
+		cursor: pointer;
+		text-align: left;
+	}
+	.cat-title {
+		flex: 1;
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--color-text-primary, #1e293b);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	:global(.dark) .cat-title {
+		color: #f1f5f9;
+	}
+	.cat-cov {
+		font-size: 10px;
+		font-weight: 600;
+		color: var(--color-accent, #6366f1);
+		white-space: nowrap;
+	}
+	.cat-x {
+		margin-right: 6px;
+	}
+	.apply {
+		align-self: flex-start;
+		font-size: 12px;
+		font-weight: 600;
+		padding: 6px 12px;
+		border-radius: 6px;
+		border: none;
+		background: var(--color-accent, #6366f1);
+		color: #fff;
+		cursor: pointer;
+	}
+	.apply:hover {
+		filter: brightness(1.05);
 	}
 	.hint {
 		font-size: 12px;
@@ -209,40 +536,11 @@
 		color: #ef4444;
 		margin: 0;
 	}
-	.apply {
-		align-self: flex-start;
-		font-size: 12px;
-		font-weight: 600;
-		padding: 6px 12px;
-		border-radius: 6px;
-		border: none;
-		background: var(--color-accent, #6366f1);
-		color: #fff;
-		cursor: pointer;
-	}
-	.apply:hover {
-		filter: brightness(1.05);
-	}
-	.coverage {
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-		padding-bottom: 4px;
-		border-bottom: 1px solid var(--color-border, #e2e8f0);
-	}
-	.cov-num {
-		font-size: 16px;
-		font-weight: 700;
-		color: var(--color-accent, #6366f1);
-	}
-	.cov-label {
-		font-size: 11px;
-		color: var(--color-text-tertiary, #94a3b8);
-	}
 	.g-list {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+		padding: 6px;
 	}
 	.g-item {
 		border: 1px solid var(--color-border, #e2e8f0);
