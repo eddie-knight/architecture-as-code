@@ -12,29 +12,38 @@ const ccc = { namespace: 'finos', catalogId: 'ccc-marefarch-controls', version: 
 beforeEach(() => resetModel());
 
 describe('PropertiesPanel architecture surface', () => {
-	it('shows the Architecture panel with a Decorators group nesting the three sub-sections', async () => {
+	it('shows the Architecture panel with a custom-only Decorators group', async () => {
 		const utils = render(PropertiesPanel, {
 			props: { selectedNode: null, selectedEdge: null, onmutate: vi.fn() },
 		});
 		expect(utils.getByText('Architecture')).toBeTruthy();
 
-		// The three are nested under one foldable "Decorators" group.
 		const group = utils.getByRole('button', { name: /decorators/i, expanded: false });
 		await fireEvent.click(group);
 
-		expect(utils.getByRole('button', { name: /requirements/i, expanded: false })).toBeTruthy();
-		expect(utils.getByRole('button', { name: /guidance/i, expanded: false })).toBeTruthy();
-		expect(utils.getByRole('button', { name: /custom/i, expanded: false })).toBeTruthy();
+		// Gemara guidance/requirements moved to the Governance flow — inspector is custom-only.
+		expect(utils.getByRole('button', { name: /custom/i })).toBeTruthy();
+		expect(utils.queryByRole('button', { name: /requirements/i })).toBeNull();
+		expect(utils.queryByRole('button', { name: /guidance/i })).toBeNull();
 	});
 
-	it('lists an architecture-scoped binding in the Architecture panel', () => {
+	it('counts only custom decorators (not Gemara bindings) in the Decorators badge', () => {
+		// A Gemara requirements binding is managed in the Governance flow — not counted here.
 		upsertDecorator(
 			buildGemaraDecorator({ kind: 'catalog', catalogRef: ccc, appliesTo: [GEMARA_ARCHITECTURE_SCOPE] }),
 		);
+		// A custom (non-Gemara) decorator IS counted.
+		upsertDecorator({
+			'unique-id': 'custom-note',
+			type: 'note',
+			target: [],
+			'applies-to': [GEMARA_ARCHITECTURE_SCOPE],
+			data: { note: 'x' },
+		});
 		const utils = render(PropertiesPanel, {
 			props: { selectedNode: null, selectedEdge: null, onmutate: vi.fn() },
 		});
-		// Section badge shows the bound count.
+		// Badge counts the 1 custom decorator, not the Gemara binding.
 		expect(utils.getByText('1')).toBeTruthy();
 	});
 });

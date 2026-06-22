@@ -21,6 +21,7 @@
 		buildGemaraDecorator,
 		GEMARA_ARCHITECTURE_SCOPE,
 	} from '@calmstudio/calm-core';
+	import CatalogAttachSection from '$lib/properties/CatalogAttachSection.svelte';
 	import { loadGovernance } from './loadGovernance';
 	import type { GovernanceControl, GovernanceView } from './governanceModel';
 
@@ -171,9 +172,22 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#if elementId && elementId !== '@architecture'}
+		<div class="attach-footer">
+			<CatalogAttachSection {elementId} artifact="requirements" label="control catalog for this node" {onmutate} />
+		</div>
+	{/if}
 </div>
 
 <style>
+	.attach-footer {
+		margin-top: 4px;
+		border-top: 1px solid var(--color-border, #e2e8f0);
+	}
+	:global(.dark) .attach-footer {
+		border-color: #1e293b;
+	}
 	.gov {
 		padding: 10px 12px;
 		display: flex;

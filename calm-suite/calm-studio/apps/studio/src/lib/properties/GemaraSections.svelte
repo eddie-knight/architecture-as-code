@@ -3,17 +3,15 @@
 
 <!--
   GemaraSections.svelte — the "Decorators" area of the inspector for an element
-  (a node, a relationship, or the whole architecture). Everything here is a CALM
-  decorator, grouped under one foldable "Decorators" section with three nested
-  sub-sections:
-    - Requirements: attached Gemara control catalogs   (gemara-link decorators)
-    - Guidance:     attached Gemara guidance catalogs   (gemara-link decorators)
-    - Custom:       free-form CALM decorators
+  (a node, a relationship, or the whole architecture). This is now scoped to
+  free-form CALM decorators only — Gemara guidance and control attachments are
+  managed in the Governance tab (the connected AIGF + CCC flow), so they are no
+  longer duplicated here.
 -->
 <script lang="ts">
-	import CatalogAttachSection from './CatalogAttachSection.svelte';
 	import DecoratorSection from './DecoratorSection.svelte';
 	import { getModel } from '$lib/stores/calmModel.svelte';
+	import { isGemaraDecorator } from '@calmstudio/calm-core';
 
 	let {
 		elementId,
@@ -25,9 +23,12 @@
 
 	let expanded = $state(false);
 
-	// Total decorators (catalog attachments + custom) bound to this element.
+	// Custom (non-Gemara) decorators bound to this element — Gemara links live in
+	// the Governance tab.
 	const total = $derived(
-		(getModel().decorators ?? []).filter((d) => d['applies-to'].includes(elementId)).length,
+		(getModel().decorators ?? []).filter(
+			(d) => d['applies-to'].includes(elementId) && !isGemaraDecorator(d),
+		).length,
 	);
 </script>
 
@@ -44,8 +45,6 @@
 
 	{#if expanded}
 		<div class="group-body">
-			<CatalogAttachSection {elementId} artifact="requirements" label="Requirements" {onmutate} />
-			<CatalogAttachSection {elementId} artifact="guidance" label="Guidance" {onmutate} />
 			<DecoratorSection {elementId} {onmutate} />
 		</div>
 	{/if}
