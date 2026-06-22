@@ -21,8 +21,7 @@ import { getNodesBounds, getViewportForBounds } from '@xyflow/svelte';
 import type { Node } from '@xyflow/svelte';
 import { downloadDataUrl } from '$lib/io/fileSystem';
 import { detectPacksFromArch, buildSidecarData, sidecarNameFor } from '$lib/io/sidecar';
-import type { CalmArchitecture, CalmDecorator, CalmControls } from '@calmstudio/calm-core';
-import { isAINode, getAIGFForNodeType } from '@calmstudio/calm-core';
+import type { CalmArchitecture } from '@calmstudio/calm-core';
 import { buildScalerToml } from '$lib/io/scalerToml';
 
 const IMAGE_WIDTH = 1920;
@@ -42,10 +41,6 @@ export const CALM_SCHEMA_URL = 'https://calm.finos.org/release/1.2/meta/calm.jso
  * - Injects the canonical CALM 1.2 `$schema` when absent, so written files are
  *   self-describing and version-pinned; an existing `$schema` is left untouched.
  *
- * AIGF governance-decorator generation is intentionally NOT done here — it is
- * Export-only (see `exportAsCalm`) so that a plain Save does not re-stamp a
- * governance assessment date on every save.
- *
  * Pure string→string; returns the input unchanged if the JSON is malformed.
  */
 export function finalizeCalmForWrite(json: string): string {
@@ -64,54 +59,6 @@ export function finalizeCalmForWrite(json: string): string {
 	}
 }
 
-// ─── AIGF decorator generation ────────────────────────────────────────────────
-
-/**
- * Generate an AIGF governance decorator for the architecture.
- * Returns null if the architecture has no AI nodes.
- *
- * The decorator captures the governance score, assessed AI node IDs, and
- * regulatory metadata for downstream CalmGuard processing.
- *
- * @param arch      The CALM architecture to inspect
- * @param filename  Output filename (used as the decorator target)
- */
-function generateAIGFDecorator(arch: CalmArchitecture, filename: string): CalmDecorator | null {
-	const aiNodes = arch.nodes.filter((n) => isAINode(n['node-type']));
-	if (aiNodes.length === 0) return null;
-
-	const aiNodeIds = aiNodes.map((n) => n['unique-id']);
-
-	// Compute governance score standalone (same logic as governance store, no store dep)
-	let totalRecommended = 0;
-	let totalApplied = 0;
-	for (const node of aiNodes) {
-		const { mitigations } = getAIGFForNodeType(node['node-type']);
-		const controls = (node as { controls?: CalmControls }).controls ?? {};
-		totalRecommended += mitigations.length;
-		for (const mit of mitigations) {
-			if (controls[mit.calmControlKey] !== undefined) {
-				totalApplied++;
-			}
-		}
-	}
-
-	const score = totalRecommended === 0 ? 100 : Math.round((totalApplied / totalRecommended) * 100);
-
-	return {
-		'unique-id': 'aigf-governance-overlay',
-		type: 'aigf-governance',
-		target: [filename || 'architecture.json'],
-		'applies-to': aiNodeIds,
-		data: {
-			framework: 'FINOS AI Governance Framework',
-			version: '2.0',
-			'governance-score': score,
-			'assessment-date': new Date().toISOString().split('T')[0],
-		},
-	};
-}
-
 // ─── CALM JSON export ─────────────────────────────────────────────────────────
 
 /**
@@ -125,24 +72,8 @@ function generateAIGFDecorator(arch: CalmArchitecture, filename: string): CalmDe
  * @param filename  Output filename (default: architecture.calm.json)
  */
 export function exportAsCalm(json: string, filename = 'architecture.calm.json'): void {
-	// Apply the shared finalize pass (strip _template, inject $schema), then add
-	// the Export-only AIGF governance decorator if AI nodes are present.
-	let cleanJson = finalizeCalmForWrite(json);
-	try {
-		const parsed = JSON.parse(cleanJson) as CalmArchitecture;
-		const decorator = generateAIGFDecorator(parsed, filename);
-		if (decorator !== null) {
-			// Merge, don't overwrite: keep any existing decorators, replacing only
-			// the managed AIGF overlay (idempotent across repeated exports).
-			const others = (parsed.decorators ?? []).filter(
-				(d) => d['unique-id'] !== 'aigf-governance-overlay'
-			);
-			parsed.decorators = [...others, decorator];
-			cleanJson = JSON.stringify(parsed, null, 2);
-		}
-	} catch {
-		// Malformed JSON — fall through with finalized content; export will still work
-	}
+	// Apply the shared finalize pass (strip _template, inject $schema).
+	const cleanJson = finalizeCalmForWrite(json);
 
 	const blob = new Blob([cleanJson], { type: 'application/json' });
 	const url = URL.createObjectURL(blob);

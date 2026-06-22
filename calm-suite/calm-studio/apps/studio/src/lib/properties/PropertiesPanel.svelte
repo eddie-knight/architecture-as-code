@@ -3,7 +3,7 @@
 
 <!--
   PropertiesPanel.svelte — Outer shell for the right sidebar with tab navigation.
-  Routes to NodeProperties / EdgeProperties (Properties tab) or GovernancePanel (Governance tab).
+  Routes to NodeProperties / EdgeProperties (Properties tab) or GovernanceView (Governance tab).
   When nothing is selected, shows a collapsed thin strip with a vertical label.
 
   Tab behavior:

@@ -114,7 +114,7 @@ describe('finalizeCalmForWrite', () => {
 		expect(result).not.toHaveProperty('_template');
 	});
 
-	it('does NOT add a governance decorator (AIGF is Export-only)', () => {
+	it('does NOT add a governance decorator', () => {
 		const result = JSON.parse(finalizeCalmForWrite(JSON.stringify(createAIGovernanceArch())));
 		expect(result.decorators).toBeUndefined();
 	});
@@ -166,60 +166,16 @@ describe('exportAsCalm — template stripping', () => {
 	});
 });
 
-// ─── exportAsCalm — AIGF decorator injection ──────────────────────────────────
+// ─── exportAsCalm — no governance overlay (legacy AIGF retired) ───────────────
 
-describe('exportAsCalm — AIGF decorator injection', () => {
-	it('does NOT add decorators for architecture with no AI nodes', () => {
-		exportAsCalm(JSON.stringify(createMinimalArch(), null, 2));
+describe('exportAsCalm — no governance overlay', () => {
+	it('does not inject a governance decorator for AI architectures', () => {
+		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
 		const result = JSON.parse(getFirstBlobContent()!);
 		expect(result.decorators).toBeUndefined();
 	});
 
-	it('injects AIGF governance decorator when AI nodes are present', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		expect(result.decorators).toBeDefined();
-		expect(Array.isArray(result.decorators)).toBe(true);
-		expect(result.decorators).toHaveLength(1);
-	});
-
-	it('decorator type is "aigf-governance"', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		expect(result.decorators[0].type).toBe('aigf-governance');
-	});
-
-	it('decorator has unique-id "aigf-governance-overlay"', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		expect(result.decorators[0]['unique-id']).toBe('aigf-governance-overlay');
-	});
-
-	it('decorator applies-to includes AI node IDs', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		const appliesTo: string[] = result.decorators[0]['applies-to'];
-		expect(appliesTo).toContain('ai-llm');
-		expect(appliesTo).toContain('ai-agent');
-		expect(appliesTo).toContain('ai-orchestrator');
-	});
-
-	it('decorator data has governance-score between 0 and 100', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		const score = result.decorators[0].data['governance-score'];
-		expect(typeof score).toBe('number');
-		expect(score).toBeGreaterThanOrEqual(0);
-		expect(score).toBeLessThanOrEqual(100);
-	});
-
-	it('decorator data includes FINOS AIGF framework reference', () => {
-		exportAsCalm(JSON.stringify(createAIGovernanceArch(), null, 2));
-		const result = JSON.parse(getFirstBlobContent()!);
-		expect(result.decorators[0].data.framework).toBe('FINOS AI Governance Framework');
-	});
-
-	it('preserves a pre-existing non-AIGF decorator and adds the AIGF overlay (merge, not overwrite)', () => {
+	it('preserves the author’s own decorators untouched', () => {
 		const arch = createAIGovernanceArch({
 			decorators: [
 				{ 'unique-id': 'threat-model-overlay', type: 'threat-model', target: [], 'applies-to': [], data: {} },
@@ -228,34 +184,7 @@ describe('exportAsCalm — AIGF decorator injection', () => {
 		exportAsCalm(JSON.stringify(arch, null, 2));
 		const result = JSON.parse(getFirstBlobContent()!);
 		const ids: string[] = result.decorators.map((d: { 'unique-id': string }) => d['unique-id']);
-		expect(ids).toContain('threat-model-overlay');
-		expect(ids).toContain('aigf-governance-overlay');
-	});
-
-	it('re-exporting keeps foreign decorators and does not duplicate the AIGF overlay', () => {
-		// A user exports, reopens the exported file, and exports again. Their own
-		// (non-AIGF) decorators must survive every export, and the managed AIGF
-		// overlay must stay singular. The old overwrite code dropped foreign
-		// decorators on the FIRST export, so the `toContain` assertion below fails
-		// on pre-fix code — giving this test real teeth (count alone could not,
-		// since overwrite and merge both yield a single overlay).
-		const arch = createAIGovernanceArch({
-			decorators: [
-				{ 'unique-id': 'threat-model-overlay', type: 'threat-model', target: [], 'applies-to': [], data: {} },
-			],
-		});
-		exportAsCalm(JSON.stringify(arch, null, 2));
-		const firstExport = JSON.parse(getFirstBlobContent()!);
-
-		// Re-export the first output (simulating reopen → re-export).
-		teardownBlobStubs();
-		setupBlobStubs();
-		exportAsCalm(JSON.stringify(firstExport, null, 2));
-		const secondExport = JSON.parse(getFirstBlobContent()!);
-
-		const ids: string[] = secondExport.decorators.map((d: { 'unique-id': string }) => d['unique-id']);
-		expect(ids).toContain('threat-model-overlay');
-		expect(ids.filter((id) => id === 'aigf-governance-overlay')).toHaveLength(1);
+		expect(ids).toEqual(['threat-model-overlay']);
 	});
 });
 
