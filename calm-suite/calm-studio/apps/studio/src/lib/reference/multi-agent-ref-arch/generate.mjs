@@ -22,11 +22,12 @@ const deployedIn = (id, container, nodes, description) => ({ 'unique-id': id, ..
 const interacts = (id, actor, nodes, description) => ({ 'unique-id': id, ...(description ? { description } : {}), 'relationship-type': { interacts: { actor, nodes } } });
 const control = (key, description, controlId, requirementUrl, mitigates) => ({ [key]: { description, requirements: [{ 'requirement-url': requirementUrl, config: { 'control-id': controlId, ...(mitigates ? { mitigates } : {}) } }] } });
 
-// A loose layer pattern: must contain the layer anchor node + the listed node-types.
-function layerPattern(layerId, title, requiredTypes) {
+// A loose layer/component pattern: must contain the anchor node + the listed
+// node-types. `fileBase` names the file ($id); `anchorId` pins the anchor node.
+function layerPattern(anchorId, fileBase, title, requiredTypes) {
   return {
     $schema: META,
-    $id: url(`${layerId}.pattern.json`),
+    $id: url(`${fileBase}.pattern.json`),
     title,
     type: 'object',
     properties: {
@@ -34,7 +35,7 @@ function layerPattern(layerId, title, requiredTypes) {
         type: 'array',
         minItems: 1,
         allOf: [
-          { contains: { properties: { 'unique-id': { const: layerId } }, required: ['unique-id'] } },
+          { contains: { properties: { 'unique-id': { const: anchorId } }, required: ['unique-id'] } },
           ...requiredTypes.map((t) => ({ contains: { properties: { 'node-type': { const: t } }, required: ['node-type'] } })),
         ],
       },
@@ -85,7 +86,7 @@ const LAYERS = [
     boundary: { id: 'agent-plane', name: 'Agent Runtime Plane', description: 'Isolated runtime boundary for agent execution.' },
     components: [
       node('agent-orchestrator', 'ai:orchestrator', 'Agent Orchestrator', 'Decomposes goals and coordinates task agents (supervisor role).'),
-      node('agent-runtime', 'service', 'Agent Runtime', 'Sandboxed execution environment with state and handoff management.'),
+      node('agent-runtime', 'service', 'Agent Runtime', 'Sandboxed execution environment with state and handoff management.', { details: { 'detailed-architecture': url('agent-runtime.component.arch.json'), 'required-pattern': url('agent-runtime.component.pattern.json') } }),
       node('task-agent', 'ai:agent', 'Task Agent', 'Representative task-scoped agent workload (instantiated per use case).'),
       node('agent-state-store', 'database', 'Agent State Store', 'Durable conversation and workflow state.'),
       node('short-term-memory', 'ai:memory', 'Short-Term Memory', 'In-session working context for active runs.'),
@@ -176,13 +177,36 @@ const LAYERS = [
   },
 ];
 
-// ── Tier 2: emit per-layer pattern + detailed arch ──────────────────────────
-for (const L of LAYERS) {
-  write(`${L.id}.pattern.json`, layerPattern(L.id, `${L.name} Pattern`, L.types));
+// ── Component-level docs (C4 "Component": internals of one container) ────────
+// Linked from a Tier-2 container via details.detailed-architecture. The anchor
+// id is reused from the parent (agent-runtime), keeping identity stable.
+const COMPONENTS = [
+  {
+    id: 'agent-runtime', fileBase: 'agent-runtime.component', name: 'Agent Runtime', anchorType: 'service',
+    description: 'Internals of the sandboxed agent runtime container.',
+    types: ['service'],
+    boundary: { id: 'agent-plane', name: 'Agent Runtime Plane', description: 'Isolated runtime boundary for agent execution.' },
+    components: [
+      node('state-management', 'service', 'State Management', 'Tracks conversation and workflow state for active runs.'),
+      node('secure-execution', 'service', 'Secure Execution', 'Sandboxes tool and code execution with least privilege.'),
+      node('collaboration-handoff', 'service', 'Collaboration / Handoff', 'Coordinates context handoff between collaborating agents.'),
+      node('context-manager', 'service', 'In-Session Context Manager', 'Assembles and trims the working context for each step.'),
+    ],
+    connects: [
+      ['ar-ctx-to-state', 'context-manager', 'state-management', 'Read/write state', 'HTTPS'],
+      ['ar-exec-to-ctx', 'secure-execution', 'context-manager', 'Update context', 'HTTPS'],
+      ['ar-handoff-to-state', 'collaboration-handoff', 'state-management', 'Transfer state', 'HTTPS'],
+    ],
+  },
+];
 
-  const anchor = node(L.id, 'system', L.name, L.description);
+// ── Tier 2 + Component: emit per-spec pattern + detailed arch ────────────────
+for (const L of [...LAYERS, ...COMPONENTS]) {
+  const base = L.fileBase ?? L.id;
+  write(`${base}.pattern.json`, layerPattern(L.id, base, `${L.name} Pattern`, L.types));
+
+  const anchor = node(L.id, L.anchorType ?? 'system', L.name, L.description);
   const boundary = node(L.boundary.id, 'system', L.boundary.name, L.boundary.description);
-  // attach controls to the most relevant component? Keep them on the anchor layer node for the reference.
   if (L.controls) anchor.controls = L.controls;
 
   const nodes = [anchor, boundary, ...L.components];
@@ -191,7 +215,7 @@ for (const L of LAYERS) {
     ...L.connects.map(([id, s, d, desc, proto]) => connects(id, s, d, desc, proto)),
     deployedIn(`${L.id}-deployment`, L.boundary.id, L.components.map((c) => c['unique-id']), `${L.name} deploys onto the ${L.boundary.name}.`),
   ];
-  write(`${L.id}.arch.json`, arch(`${L.id}.pattern.json`, nodes, rels));
+  write(`${base}.arch.json`, arch(`${base}.pattern.json`, nodes, rels));
 }
 
 // ── Tier 1: lean context document ───────────────────────────────────────────
@@ -285,7 +309,7 @@ write('loan/mcp.instance.arch.json', arch('mcp-layer.pattern.json',
 // ── url mapping (URL → local filename, relative to this mapping file) ────────
 const mapping = {};
 mapping[url('context.arch.json')] = 'context.arch.json';
-for (const L of LAYERS) { mapping[url(`${L.id}.pattern.json`)] = `${L.id}.pattern.json`; mapping[url(`${L.id}.arch.json`)] = `${L.id}.arch.json`; }
+for (const L of [...LAYERS, ...COMPONENTS]) { const b = L.fileBase ?? L.id; mapping[url(`${b}.pattern.json`)] = `${b}.pattern.json`; mapping[url(`${b}.arch.json`)] = `${b}.arch.json`; }
 write('url-mapping.json', mapping);
 
 console.log('Generated series into', OUT.pathname);
