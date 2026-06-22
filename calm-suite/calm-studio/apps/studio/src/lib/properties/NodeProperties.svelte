@@ -17,6 +17,7 @@
 	import InterfaceList from './InterfaceList.svelte';
 	import ControlsList from './ControlsList.svelte';
 	import GemaraSections from './GemaraSections.svelte';
+	import DetailsLinkSection from './DetailsLinkSection.svelte';
 	import CustomMetadata from './CustomMetadata.svelte';
 
 	let {
@@ -246,6 +247,9 @@
 	/>
 
 	<GemaraSections elementId={String(node.data.calmId)} {onmutate} />
+
+	<!-- C4 detailed-architecture link authoring -->
+	<DetailsLinkSection {node} {onmutate} />
 
 	<!-- Custom metadata section -->
 	<CustomMetadata nodeId={node.data?.calmId} metadata={node.data?.customMetadata ?? {}} {onmutate} />
