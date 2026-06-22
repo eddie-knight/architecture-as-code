@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CalmStudio Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Integration: walk the REAL reference series through the engine the way the
-// +page handlers do (resolve a node's detailed-architecture → navigate), and
-// assert the identity-continuity guarantee holds across the whole series.
+// Integration: walk the REAL reference series through the unified drill the way
+// the +page handlers do (resolve a node's detailed-architecture → drill into the
+// document), and assert the identity-continuity guarantee holds across the series.
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
@@ -14,11 +14,12 @@ import {
 	C4_DEMO_ROOT_REF,
 } from '$lib/c4/c4Documents.svelte';
 import {
-	enterDocNavigation,
-	navigateToDoc,
-	navigateUpToDoc,
-	getDocStack,
+	enterC4,
+	drillIntoDocument,
+	navigateUpTo,
+	getC4Trail,
 	getC4Level,
+	getActiveDocumentRef,
 	resetC4State,
 } from '$lib/c4/c4State.svelte';
 import type { CalmNode } from '@calmstudio/calm-core';
@@ -36,27 +37,35 @@ describe('C4 demo flow (real series, end to end)', () => {
 	it('walks Context → Container → Component by resolving real links', () => {
 		const root = registerC4DemoSeries();
 		const rootDoc = resolveC4Document(C4_DEMO_ROOT_REF)!;
-		enterDocNavigation(C4_DEMO_ROOT_REF, rootDoc.title, rootDoc.level);
+		// Context: the root doc is the editable model, so the root frame's ref is null.
+		enterC4(rootDoc.title, rootDoc.level);
 		expect(getC4Level()).toBe('context');
+		expect(getActiveDocumentRef()).toBeNull();
 
-		// drill agent-layer (handleSeriesDrill: read link → resolve → navigate)
+		// drill agent-layer (handleC4Drill: read link → resolve → drillIntoDocument)
 		const agentLayerNode = root.nodes.find((n) => n['unique-id'] === 'agent-layer')!;
 		const layerDoc = resolveC4Document(linkOf(agentLayerNode)!)!;
 		expect(documentHasNode(layerDoc.doc, 'agent-layer')).toBe(true); // identity continuity
-		expect(navigateToDoc(layerDoc.ref, agentLayerNode.name, layerDoc.level)).toBe('container');
+		expect(drillIntoDocument(layerDoc.ref, agentLayerNode.name, layerDoc.level)).toBe('container');
+		expect(getActiveDocumentRef()).toBe(layerDoc.ref);
 
 		// drill agent-runtime → component
 		const runtimeNode = layerDoc.doc.nodes.find((n) => n['unique-id'] === 'agent-runtime')!;
 		const compDoc = resolveC4Document(linkOf(runtimeNode)!)!;
 		expect(documentHasNode(compDoc.doc, 'agent-runtime')).toBe(true);
-		expect(navigateToDoc(compDoc.ref, runtimeNode.name, compDoc.level)).toBe('component');
+		expect(drillIntoDocument(compDoc.ref, runtimeNode.name, compDoc.level)).toBe('component');
 
-		expect(getDocStack().map((d) => d.level)).toEqual(['context', 'container', 'component']);
-		expect(getDocStack().map((d) => d.label)).toEqual(['Multi-Agent Reference Architecture', 'Agent Layer', 'Agent Runtime']);
+		expect(getC4Trail().map((f) => f.level)).toEqual(['context', 'container', 'component']);
+		expect(getC4Trail().map((f) => f.label)).toEqual([
+			'Multi-Agent Reference Architecture',
+			'Agent Layer',
+			'Agent Runtime',
+		]);
 
-		// breadcrumb back to root
-		expect(navigateUpToDoc(0)?.ref).toBe(C4_DEMO_ROOT_REF);
+		// breadcrumb back to the root
+		expect(navigateUpTo(0)?.label).toBe('Multi-Agent Reference Architecture');
 		expect(getC4Level()).toBe('context');
+		expect(getActiveDocumentRef()).toBeNull();
 	});
 
 	it('each document declares the C4 level matching its position', () => {
@@ -68,8 +77,6 @@ describe('C4 demo flow (real series, end to end)', () => {
 
 	it('identity continuity holds for every link in the series', () => {
 		registerC4DemoSeries();
-		// breadth-first: every detailed-architecture link in any registered doc must
-		// resolve, and the target must contain the node it elaborates.
 		const seen = new Set<string>();
 		const queue = [C4_DEMO_ROOT_REF];
 		let checked = 0;
@@ -89,7 +96,6 @@ describe('C4 demo flow (real series, end to end)', () => {
 				queue.push(link);
 			}
 		}
-		// the series has at least the agent-layer + agent-runtime links
 		expect(checked).toBeGreaterThanOrEqual(2);
 	});
 });

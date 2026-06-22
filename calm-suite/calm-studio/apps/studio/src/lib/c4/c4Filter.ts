@@ -252,6 +252,49 @@ export function hasDrillableChildren(nodeId: string, nodes: Node[]): boolean {
 	return nodes.some((n) => n.parentId === nodeId);
 }
 
+/**
+ * A node plus all of its descendants (for focusing a node within a document).
+ * The root's `parentId`/`extent` are cleared so it renders standalone.
+ */
+export function getSubtree(rootId: string, nodes: Node[]): Node[] {
+	const byParent = new Map<string, Node[]>();
+	for (const n of nodes) {
+		if (!n.parentId) continue;
+		const list = byParent.get(n.parentId);
+		if (list) list.push(n);
+		else byParent.set(n.parentId, [n]);
+	}
+	const root = nodes.find((n) => n.id === rootId);
+	if (!root) return [];
+	const out: Node[] = [{ ...root, parentId: undefined, extent: undefined }];
+	const queue = [rootId];
+	while (queue.length > 0) {
+		const id = queue.shift()!;
+		for (const child of byParent.get(id) ?? []) {
+			out.push(child);
+			queue.push(child.id);
+		}
+	}
+	return out;
+}
+
+/**
+ * Whether a node can be drilled in the unified C4 view: it links to another
+ * document (a resolvable details.detailed-architecture) OR has composed-of
+ * children within the current document.
+ */
+export function isDrillable(
+	node: Node,
+	nodes: Node[],
+	resolves: (ref: string) => boolean
+): boolean {
+	const ref = (node.data?.details as { 'detailed-architecture'?: string } | undefined)?.[
+		'detailed-architecture'
+	];
+	if (ref && resolves(ref)) return true;
+	return hasDrillableChildren(node.id, nodes);
+}
+
 // ─── Style Injection ──────────────────────────────────────────────────────────
 
 /**

@@ -3,214 +3,141 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * c4State.svelte.ts — C4 view mode state store with Svelte 5 runes.
+ * c4State.svelte.ts — C4 view state as a single drill trail.
  *
- * Tracks C4 mode activation, the current C4 level, and the drill-down navigation stack.
+ * C4 navigation is one progressive zoom. The `trail` is an ordered list of
+ * frames; `trail[0]` is the root (Context). Each subsequent frame is one drill
+ * deeper, and a frame is either:
+ *   - a **document** (the user drilled a node whose details.detailed-architecture
+ *     links to another CALM document — we loaded it), or
+ *   - a **node** (the user drilled a node with composed-of children — we focus
+ *     those children within the current document).
+ * Both are "going deeper"; the UI presents them identically. The current C4
+ * level is the top frame's level (a document's declared metadata.c4-level, else
+ * depth-derived). No node-type filtering — there is one model.
  *
- * State model:
- *   - currentLevel: null = "All" mode (normal editing); C4Level = C4 navigation active
- *   - drillStack: navigation path for drill-down (e.g. [{nodeId:'sys-1', label:'Payment System'}])
- *
- * Pattern: module-level $state runes, same as history.svelte.ts, calmModel.svelte.ts.
- * No imports from .svelte files — only type imports from c4Filter.ts.
+ * Module-level $state runes; no imports from .svelte files.
  */
 
 import type { C4Level } from './c4Filter';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-/** A single entry in the drill-down navigation stack. */
-export type DrillEntry = {
-	nodeId: string;
-	label: string;
-};
+export type C4Frame =
+	| { kind: 'document'; ref: string | null; label: string; level: C4Level }
+	| { kind: 'node'; nodeId: string; label: string; level: C4Level };
 
-/** A single document in the cross-document C4 navigation trail. */
-export type DocEntry = {
-	/** The detailed-architecture ref of this document (its identity in the doc set). */
-	ref: string;
-	/** Display label (the linked node's name, or the document title at the root). */
-	label: string;
-	/** The C4 level this document sits at (derived from trail depth). */
-	level: C4Level;
-};
-
-/** C4 levels in depth order. Deeper documents stay at 'component'. */
 const LEVELS: C4Level[] = ['context', 'container', 'component'];
 const levelForDepth = (depth: number): C4Level => LEVELS[Math.min(depth, LEVELS.length - 1)]!;
 
 // ─── Module-level state ───────────────────────────────────────────────────────
 
-/** Current C4 level. null means C4 mode is off (normal editing). */
-let currentLevel = $state<C4Level | null>(null);
+/** Whether C4 view mode is active. */
+let active = $state(false);
 
-/** Drill-down navigation stack. Empty = at the top level of the current C4 view. */
-let drillStack = $state<DrillEntry[]>([]);
-
-/**
- * Cross-document navigation trail. Empty = within-document mode (node-type
- * filter). Non-empty = navigating linked documents (each entry is one doc).
- */
-let docStack = $state<DocEntry[]>([]);
+/** The drill trail. trail[0] is the root document (Context); each entry is one level deeper. */
+let trail = $state<C4Frame[]>([]);
 
 // ─── Getters ─────────────────────────────────────────────────────────────────
 
-/**
- * Returns true when C4 mode is active (any level is selected).
- * False means the canvas is in normal "All" editing mode.
- */
+/** True when the C4 view is active (vs. normal editing). */
 export function isC4Mode(): boolean {
-	return currentLevel !== null;
+	return active;
 }
 
-/**
- * Returns the current C4 level, or null if not in C4 mode.
- */
+/** The full drill trail (for the breadcrumb). */
+export function getC4Trail(): C4Frame[] {
+	return trail;
+}
+
+/** The current C4 level (the top frame's), or null if not in C4 mode. */
 export function getC4Level(): C4Level | null {
-	return currentLevel;
+	return active && trail.length > 0 ? trail[trail.length - 1]!.level : null;
+}
+
+/** The top frame, or null. */
+export function getCurrentFrame(): C4Frame | null {
+	return trail.length > 0 ? trail[trail.length - 1]! : null;
+}
+
+/** The C4 levels reachable in the current trail (for enabling/disabling level buttons). */
+export function getC4ReachableLevels(): C4Level[] {
+	return active ? trail.map((f) => f.level) : [];
 }
 
 /**
- * Returns the current drill-down navigation stack.
- * Empty array = at root of the selected C4 level.
+ * The ref of the document currently in view — the deepest 'document' frame.
+ * `null` means the root document (the editable model itself).
  */
-export function getC4DrillStack(): DrillEntry[] {
-	return drillStack;
+export function getActiveDocumentRef(): string | null {
+	for (let i = trail.length - 1; i >= 0; i--) {
+		if (trail[i]!.kind === 'document') return (trail[i] as { ref: string | null }).ref;
+	}
+	return null;
 }
 
 /**
- * Returns the nodeId of the current drill target, or null if at the root.
- * Used by filterNodesForLevel as the drillParentId argument.
+ * The node we're focused into within the active document (the deepest 'node'
+ * frame above the active document), or `null` for the document's top level.
  */
-export function getCurrentDrillParentId(): string | null {
-	if (drillStack.length === 0) return null;
-	return drillStack[drillStack.length - 1].nodeId;
+export function getActiveNodeDrillId(): string | null {
+	for (let i = trail.length - 1; i >= 0; i--) {
+		const f = trail[i]!;
+		if (f.kind === 'node') return f.nodeId;
+		if (f.kind === 'document') return null;
+	}
+	return null;
 }
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
-/**
- * Enter C4 view mode at the given level.
- * Clears any existing drill stack (fresh top-level view).
- */
-export function enterC4Mode(level: C4Level): void {
-	currentLevel = level;
-	drillStack = [];
-	docStack = []; // within-document mode — leave any cross-document trail
+/** Enter the C4 view at the root (Context) of the loaded document. */
+export function enterC4(rootLabel: string, rootLevel: C4Level = 'context'): void {
+	active = true;
+	trail = [{ kind: 'document', ref: null, label: rootLabel, level: rootLevel }];
+}
+
+/** Exit the C4 view, back to normal editing. */
+export function exitC4(): void {
+	active = false;
+	trail = [];
 }
 
 /**
- * Exit C4 view mode and return to normal "All" editing mode.
- * Clears both the level and the drill stack.
+ * Drill into a node's linked document (details.detailed-architecture). Prefers
+ * the document's declared level, else depth-derived. Returns the level, or
+ * **null if it would form a cycle** (that document is already in the trail).
  */
-export function exitC4Mode(): void {
-	currentLevel = null;
-	drillStack = [];
-	docStack = [];
+export function drillIntoDocument(ref: string, label: string, level?: C4Level): C4Level | null {
+	if (trail.some((f) => f.kind === 'document' && f.ref === ref)) return null; // cycle
+	const lvl = level ?? levelForDepth(trail.length);
+	trail = [...trail, { kind: 'document', ref, label, level: lvl }];
+	return lvl;
 }
 
-// ─── Cross-document navigation (drilling linked documents) ──────────────────
-
-/** The document navigation trail. Empty = within-document mode. */
-export function getDocStack(): DocEntry[] {
-	return docStack;
-}
-
-/** True when navigating across linked documents (vs. within-doc node filter). */
-export function isDocNavigation(): boolean {
-	return docStack.length > 0;
-}
-
-/** The ref of the document currently in view, or null if not in doc navigation. */
-export function getCurrentDocRef(): string | null {
-	return docStack.length > 0 ? docStack[docStack.length - 1]!.ref : null;
-}
-
-/**
- * Enter cross-document navigation at the root document. `level` is the document's
- * own declared C4 level (default 'context'); `label` its display name.
- */
-export function enterDocNavigation(ref: string, label: string, level: C4Level = 'context'): void {
-	currentLevel = level;
-	drillStack = [];
-	docStack = [{ ref, label, level }];
-}
-
-/**
- * Push a linked document onto the trail (drilling down a level). Prefers the
- * document's own declared C4 level; falls back to depth-derived. Returns the
- * level the new document sits at, or **null if it would form a cycle** (the ref
- * is already in the trail) — the caller should not load it.
- */
-export function navigateToDoc(ref: string, label: string, level?: C4Level): C4Level | null {
-	if (docStack.some((e) => e.ref === ref)) return null; // cycle — reject
-	const lvl = level ?? levelForDepth(docStack.length);
-	docStack = [...docStack, { ref, label, level: lvl }];
-	currentLevel = lvl;
-	drillStack = [];
+/** Drill into a node's composed-of children within the current document. */
+export function drillIntoNode(nodeId: string, label: string): C4Level {
+	const lvl = levelForDepth(trail.length);
+	trail = [...trail, { kind: 'node', nodeId, label, level: lvl }];
 	return lvl;
 }
 
 /**
- * Navigate back up the trail to the document at `index` (inclusive). Returns the
- * document now in view, or null. Valid range is [0, docStack.length - 1]; a
- * negative index is a no-op (use exitC4Mode to leave navigation), a too-large
- * index is clamped to the current top.
+ * Navigate up to the frame at `index` (inclusive). Returns the new top frame, or
+ * null. Valid range is [0, trail.length - 1]; a negative index is a no-op (use
+ * exitC4 to leave), a too-large index clamps to the current top.
  */
-export function navigateUpToDoc(index: number): DocEntry | null {
+export function navigateUpTo(index: number): C4Frame | null {
 	if (index < 0) return null;
-	const clamped = Math.min(index, docStack.length - 1);
-	docStack = docStack.slice(0, clamped + 1);
-	const top = docStack[docStack.length - 1] ?? null;
-	currentLevel = top?.level ?? null;
-	drillStack = [];
-	return top;
-}
-
-/**
- * Switch to a different C4 level while staying in C4 mode.
- * Clears the drill stack (the new level starts at its own root).
- */
-export function setC4Level(level: C4Level): void {
-	currentLevel = level;
-	drillStack = [];
-	docStack = []; // switching within-document level leaves any cross-document trail
-}
-
-/**
- * Drill into a container node, adding it to the navigation stack.
- * Used when the user double-clicks a node to explore its internals.
- *
- * @param nodeId - The ID of the node being drilled into.
- * @param label - The display label for the breadcrumb (node name).
- */
-export function drillDown(nodeId: string, label: string): void {
-	docStack = []; // within-document drill is mutually exclusive with doc navigation
-	drillStack = [...drillStack, { nodeId, label }];
-}
-
-/**
- * Navigate back to a specific point in the drill stack.
- *
- * The stack is sliced to [0, index) — clicking breadcrumb at index 0 shows
- * the node at that position's children, clicking "root" (before index 0)
- * clears to top level. Per Pitfall 5: drillUpTo(0) returns to root (empty stack).
- *
- * @param index - The index to truncate the stack to (exclusive).
- *   Pass 0 to return to the top-level C4 view (no drill parent).
- */
-export function drillUpTo(index: number): void {
-	drillStack = drillStack.slice(0, index);
+	const clamped = Math.min(index, trail.length - 1);
+	trail = trail.slice(0, clamped + 1);
+	return trail[trail.length - 1] ?? null;
 }
 
 // ─── Test utilities ───────────────────────────────────────────────────────────
 
-/**
- * Reset C4 state to initial values.
- * Use in tests with beforeEach to ensure clean state between tests.
- */
+/** Reset C4 state to initial values (use in tests' beforeEach). */
 export function resetC4State(): void {
-	currentLevel = null;
-	drillStack = [];
-	docStack = [];
+	active = false;
+	trail = [];
 }
