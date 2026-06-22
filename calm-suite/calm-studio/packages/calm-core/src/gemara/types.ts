@@ -76,3 +76,26 @@ export interface GemaraControlCatalog {
   };
   controls: GemaraControl[];
 }
+
+/**
+ * A single Gemara guideline within a guidance catalog (e.g. an AIGF guideline).
+ * `objective` is the normative description; `group` is the catalog grouping.
+ */
+export interface GemaraGuideline {
+  id: string;
+  title?: string;
+  group?: string;
+  objective?: string;
+}
+
+/**
+ * A parsed Gemara guidance catalog — metadata plus its guidelines.
+ */
+export interface GemaraGuidanceCatalog {
+  metadata: {
+    id?: string;
+    title?: string;
+    version?: string;
+  };
+  guidelines: GemaraGuideline[];
+}
