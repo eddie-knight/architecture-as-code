@@ -520,6 +520,23 @@
 		const edgeId = selectedEdges.length > 0 ? selectedEdges[0].id : null;
 		onselectionchange?.(nodeId, edgeId);
 	}
+
+	// ─── Double-click detection ───────────────────────────────────────────────
+	// @xyflow/svelte v1 has no onnodedblclick, so detect a double-click from two
+	// onnodeclick events on the same node within a short window.
+	let lastClickId = '';
+	let lastClickTime = 0;
+	function handleNodeClick({ node }: { node: Node }) {
+		const now = Date.now();
+		if (node.id === lastClickId && now - lastClickTime < 350) {
+			lastClickId = '';
+			lastClickTime = 0;
+			ondblclicknode?.(node);
+		} else {
+			lastClickId = node.id;
+			lastClickTime = now;
+		}
+	}
 </script>
 
 <!--
@@ -559,17 +576,14 @@
 		fitView
 		fitViewOptions={{ maxZoom: 1.2, padding: 0.2 }}
 		zoomOnScroll={true}
+		zoomOnDoubleClick={false}
 		panOnDrag={true}
 		panOnScroll={false}
 		onconnect={handleConnect}
 		onnodedragstop={handleNodeDragStop}
 		onedgecontextmenu={handleEdgeContextMenu}
 		onselectionchange={handleSelectionChange}
-		onnodedblclick={(e) => {
-			// Fire in both modes: read-only drills the C4 view; editable enters
-			// navigation from a linked node. The handler decides what's drillable.
-			ondblclicknode?.(e.node);
-		}}
+		onnodeclick={handleNodeClick}
 	>
 		<Background variant={BackgroundVariant.Dots} gap={20} size={1} />
 		<EdgeMarkers />
