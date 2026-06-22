@@ -17,7 +17,7 @@
 	import NodeProperties from './NodeProperties.svelte';
 	import EdgeProperties from './EdgeProperties.svelte';
 	import GemaraSections from './GemaraSections.svelte';
-	import GovernancePanel from '$lib/governance/GovernancePanel.svelte';
+	import GovernanceView from '$lib/governance/GovernanceView.svelte';
 	import { isAINode, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 
 	let {
@@ -134,10 +134,9 @@
 					/>
 				{/if}
 			{:else if activeTab === 'governance'}
-				<GovernancePanel
-					selectedNodeId={activeNode ? String(activeNode.data?.calmId ?? activeNode.id) : null}
-					selectedNodeType={activeNode ? String(activeNode.data?.calmType ?? '') : null}
-					onBeforeFirstEdit={readonly ? undefined : onBeforeFirstEdit}
+				<GovernanceView
+					elementId={activeNode ? String(activeNode.data?.calmId ?? activeNode.id) : ''}
+					nodeType={activeNode ? String(activeNode.data?.calmType ?? '') : null}
 					onmutate={readonly ? undefined : onmutate}
 				/>
 			{/if}

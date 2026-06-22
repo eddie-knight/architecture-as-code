@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: 2026 CalmStudio Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, fireEvent } from '@testing-library/svelte';
+import GovernanceView from '$lib/governance/GovernanceView.svelte';
+import {
+	applyFromJson,
+	upsertDecorator,
+	isControlAttestedOnNode,
+	resetModel,
+} from '$lib/stores/calmModel.svelte';
+import { clearCatalogCache } from '$lib/stores/gemaraCatalogs';
+import { buildGemaraDecorator, type CalmArchitecture } from '@calmstudio/calm-core';
+
+// A CCC control catalog body whose CN04 satisfies AIGF guideline AIR-PREV-002.
+const controlBody = {
+	metadata: { id: 'ccc.marefarc.cn', version: 'v1' },
+	controls: [
+		{
+			id: 'CCC.MARefArc.CN04',
+			title: 'Vector store tenant isolation',
+			guidelines: [{ 'reference-id': 'finos-air', entries: [{ 'reference-id': 'AIR-PREV-002' }] }],
+			'assessment-requirements': [{ id: 'CCC.MARefArc.CN04.AR01', text: 'MUST isolate embeddings per tenant.' }],
+		},
+	],
+};
+
+const arch: CalmArchitecture = {
+	nodes: [{ 'unique-id': 'vector-dbs', 'node-type': 'ai:vector-store', name: 'Vector DBs', description: 'x' }],
+	relationships: [],
+};
+
+beforeEach(() => {
+	resetModel();
+	clearCatalogCache();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('GovernanceView (connected AIGF↔CCC)', () => {
+	it('joins AIGF guidance to CCC controls and attests on the node', async () => {
+		applyFromJson(arch);
+		// Incorporate AIGF guidance + CCC controls at architecture scope.
+		upsertDecorator(
+			buildGemaraDecorator({ artifact: 'guidance', kind: 'catalog', catalogRef: { namespace: 'finos-aigf', catalogId: 'finos-air', version: '0.2.0' }, appliesTo: ['@architecture'] }),
+		);
+		upsertDecorator(
+			buildGemaraDecorator({ artifact: 'requirements', kind: 'catalog', catalogRef: { namespace: 'finos-ccc', catalogId: 'ccc.marefarc.cn', version: 'v1' }, appliesTo: ['@architecture'] }),
+		);
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(controlBody), { status: 200 })));
+
+		const utils = render(GovernanceView, {
+			props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store', onmutate: vi.fn() },
+		});
+
+		// AIR-PREV-002 is recommended for ai:vector-store; expand it.
+		const head = await utils.findByText('Data Filtering From External Knowledge Bases');
+		await fireEvent.click(head);
+
+		// The CCC control that satisfies it is surfaced, with its assessment-requirement.
+		expect(utils.getByText('CCC.MARefArc.CN04')).toBeTruthy();
+		expect(utils.getByText(/MUST isolate embeddings/)).toBeTruthy();
+
+		// Attest → writes a CALM controls entry on the node.
+		await fireEvent.click(utils.getByRole('button', { name: /mark implemented/i }));
+		expect(isControlAttestedOnNode('vector-dbs', 'CCC.MARefArc.CN04')).toBe(true);
+	});
+
+	it('shows an empty hint when no guidance is incorporated', async () => {
+		applyFromJson(arch);
+		const utils = render(GovernanceView, { props: { elementId: 'vector-dbs', nodeType: 'ai:vector-store' } });
+		expect(await utils.findByText(/no guidance applied/i)).toBeTruthy();
+	});
+});

@@ -17,6 +17,8 @@ import type { GemaraControl, GemaraGuideline } from '@calmstudio/calm-core';
 export interface GovernanceControl {
 	catalogId: string;
 	control: GemaraControl;
+	/** Durable citation for the control catalog (for the attestation requirement-url). */
+	citationUrl?: string;
 }
 
 /** A guideline with the controls that satisfy it (+ whether it's recommended). */
@@ -36,6 +38,8 @@ export interface ControlCatalogInput {
 	/** The control catalog's id (e.g. 'ccc.marefarc.cn'). */
 	id: string;
 	controls: GemaraControl[];
+	/** Durable citation (e.g. the catalog's grc.store hub URL). */
+	citationUrl?: string;
 }
 
 export interface BuildGovernanceViewInput {
@@ -57,9 +61,14 @@ export function buildGovernanceView(input: BuildGovernanceViewInput): Governance
 		for (const control of cat.controls) {
 			for (const ref of control.guidelines ?? []) {
 				for (const gid of ref.entryIds) {
+					const gc: GovernanceControl = {
+						catalogId: cat.id,
+						control,
+						...(cat.citationUrl !== undefined ? { citationUrl: cat.citationUrl } : {}),
+					};
 					const list = byGuideline.get(gid);
-					if (list) list.push({ catalogId: cat.id, control });
-					else byGuideline.set(gid, [{ catalogId: cat.id, control }]);
+					if (list) list.push(gc);
+					else byGuideline.set(gid, [gc]);
 				}
 			}
 		}
