@@ -27,6 +27,8 @@
 		onmutate,
 		ontogglepin,
 		readonly = false,
+		onactivetab,
+		oncollapse,
 	}: {
 		selectedNode?: Node | null;
 		selectedEdge?: Edge | null;
@@ -38,6 +40,10 @@
 		ontogglepin?: (nodeId: string) => void;
 		/** When true, renders node/edge info but disables all editing (C4 view mode). */
 		readonly?: boolean;
+		/** Notifies the host of the active tab, so it can size the panel to fit. */
+		onactivetab?: (tab: 'properties' | 'governance') => void;
+		/** Folds the panel shut (the host owns the pane). */
+		oncollapse?: () => void;
 	} = $props();
 
 	/** Prefer node when both are somehow selected. */
@@ -76,6 +82,11 @@
 
 	/** Show Governance tab when a node is selected (not for edges). */
 	const showGovernanceTab = $derived(activeNode !== null);
+
+	// Tell the host which tab is active (Governance needs a wider panel than Properties).
+	$effect(() => {
+		onactivetab?.(showGovernanceTab && activeTab === 'governance' ? 'governance' : 'properties');
+	});
 </script>
 
 <aside class="properties-panel" aria-label="Properties panel">
@@ -108,6 +119,9 @@
 						<span class="tab-badge" aria-label="Governance info available" title="AIGF governance info available for this node"></span>
 					{/if}
 				</button>
+				{#if oncollapse}
+					<button type="button" class="collapse-btn" onclick={oncollapse} aria-label="Collapse panel" title="Collapse panel">›</button>
+				{/if}
 			</div>
 		{/if}
 
@@ -227,6 +241,35 @@
 	:global(.dark) .tab-btn.active {
 		color: #60a5fa;
 		border-bottom-color: #60a5fa;
+	}
+
+	/* Collapse-panel button (right of the tabs) */
+
+	.collapse-btn {
+		flex-shrink: 0;
+		width: 28px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: none;
+		border-left: 1px solid var(--color-border, #e2e8f0);
+		background: none;
+		color: var(--color-text-tertiary, #94a3b8);
+		font-size: 15px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.collapse-btn:hover {
+		background: var(--color-surface-secondary, #f8fafc);
+		color: var(--color-text-primary, #0f172a);
+	}
+	:global(.dark) .collapse-btn {
+		border-color: #1e293b;
+		color: #64748b;
+	}
+	:global(.dark) .collapse-btn:hover {
+		background: #111827;
+		color: #94a3b8;
 	}
 
 	/* Governance badge dot */

@@ -63,8 +63,8 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(utils.getByText('CCC.MARefArc.CN04')).toBeTruthy();
 		expect(utils.getByText(/MUST isolate embeddings/)).toBeTruthy();
 
-		// Attest → writes a CALM controls entry on the node.
-		await fireEvent.click(utils.getByRole('button', { name: /mark implemented/i }));
+		// Attest → the control's checkbox writes a CALM controls entry on the node.
+		await fireEvent.click(utils.getByRole('checkbox', { name: /mark control CCC\.MARefArc\.CN04 implemented/i }));
 		expect(isControlAttestedOnNode('vector-dbs', 'CCC.MARefArc.CN04')).toBe(true);
 	});
 

@@ -251,10 +251,12 @@
 				<div class="cat-head">
 					<button class="cat-toggle" onclick={() => toggleCatalog(cat.id)} aria-expanded={expandedCatalogs.has(cat.id)}>
 						<span class="chevron" class:open={expandedCatalogs.has(cat.id)}>▸</span>
-						<span class="cat-title">{cat.title}</span>
-						{#if link}<span class="scope-tag" title="Applies to">{scopeOf(link)}</span>{/if}
-						{#if link && !link.verified}<span class="chip-flag" title="unverified">unverified</span>{/if}
-						<span class="cat-cov">{cat.coverage.withControls}/{cat.coverage.total}</span>
+						<span class="cat-main">
+							<span class="cat-title">{cat.title}</span>
+							<span class="cat-sub">
+								{#if link}{scopeOf(link)} · {/if}{cat.coverage.withControls}/{cat.coverage.total} with controls{#if link && !link.verified} · unverified{/if}
+							</span>
+						</span>
 					</button>
 					{#if link && onmutate}
 						<button class="cat-x" onclick={() => removeCatalog(link)} aria-label="Remove guidance catalog {cat.title}" title="Remove">✕</button>
@@ -277,18 +279,21 @@
 											<p class="hint sm">No incorporated control satisfies this guideline yet.</p>
 										{:else}
 											{#each g.controls as gc (gc.catalogId + gc.control.id)}
-												<div class="ctrl">
-													<div class="ctrl-head">
-														<span class="ctrl-id">{gc.control.id}</span>
-														{#if gc.control.title}<span class="ctrl-title">{gc.control.title}</span>{/if}
-														<button
-															class="attest"
-															class:on={isControlAttestedOnNode(elementId, gc.control.id)}
-															onclick={() => toggleAttest(gc, g.guideline.id)}
-														>
-															{isControlAttestedOnNode(elementId, gc.control.id) ? '✓ Attested' : 'Mark implemented'}
-														</button>
-													</div>
+												{@const attested = isControlAttestedOnNode(elementId, gc.control.id)}
+												<div class="ctrl" class:attested>
+													<label class="ctrl-check">
+														<input
+															type="checkbox"
+															checked={attested}
+															disabled={!onmutate}
+															onchange={() => toggleAttest(gc, g.guideline.id)}
+															aria-label="Mark control {gc.control.id} implemented on this node"
+														/>
+														<span class="ctrl-main">
+															<span class="ctrl-id">{gc.control.id}</span>
+															{#if gc.control.title}<span class="ctrl-title">{gc.control.title}</span>{/if}
+														</span>
+													</label>
 													{#if gc.control.assessmentRequirements?.length}
 														<ul class="ars">
 															{#each gc.control.assessmentRequirements as ar (ar.id)}
@@ -548,7 +553,7 @@
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 6px;
 		padding: 8px;
 		background: none;
@@ -556,26 +561,34 @@
 		cursor: pointer;
 		text-align: left;
 	}
+	.cat-toggle .chevron {
+		margin-top: 2px;
+	}
+	.cat-main {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+	}
 	.cat-title {
-		flex: 1;
 		font-size: 12px;
 		font-weight: 700;
 		color: var(--color-text-primary, #1e293b);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		line-height: 1.25;
 	}
 	:global(.dark) .cat-title {
 		color: #f1f5f9;
 	}
-	.cat-cov {
+	.cat-sub {
 		font-size: 10px;
 		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.02em;
 		color: var(--color-accent, #6366f1);
-		white-space: nowrap;
 	}
 	.cat-x {
-		margin-right: 6px;
+		margin: 6px 6px 0 0;
+		align-self: flex-start;
 	}
 	.apply {
 		align-self: flex-start;
@@ -647,9 +660,18 @@
 		font-size: 12px;
 		font-weight: 600;
 		color: var(--color-text-primary, #1e293b);
+		line-height: 1.3;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.g-head {
+		align-items: flex-start;
+	}
+	.g-head .chevron {
+		margin-top: 2px;
 	}
 	:global(.dark) .g-title {
 		color: #e2e8f0;
@@ -692,6 +714,7 @@
 		color: var(--color-text-tertiary, #94a3b8);
 		line-height: 1.4;
 	}
+	/* Each control is a checklist item; the checkbox is the attest toggle. */
 	.ctrl {
 		border-left: 2px solid var(--color-border, #e2e8f0);
 		padding-left: 8px;
@@ -699,43 +722,50 @@
 		flex-direction: column;
 		gap: 3px;
 	}
-	.ctrl-head {
+	.ctrl.attested {
+		border-left-color: #16a34a;
+	}
+	.ctrl-check {
 		display: flex;
-		align-items: center;
-		gap: 6px;
+		align-items: flex-start;
+		gap: 7px;
+		cursor: pointer;
+	}
+	.ctrl-check input {
+		margin: 1px 0 0;
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		accent-color: #16a34a;
+		cursor: pointer;
+	}
+	.ctrl-check input:disabled {
+		cursor: default;
+		opacity: 0.5;
+	}
+	.ctrl-main {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
 	}
 	.ctrl-id {
 		font-family: var(--font-mono, monospace);
 		font-size: 11px;
 		font-weight: 600;
 		color: var(--color-text-primary, #1e293b);
+		word-break: break-word;
 	}
 	:global(.dark) .ctrl-id {
 		color: #e2e8f0;
 	}
+	.ctrl.attested .ctrl-id {
+		color: #16a34a;
+	}
 	.ctrl-title {
-		flex: 1;
 		font-size: 11px;
 		color: var(--color-text-secondary, #64748b);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.attest {
-		flex-shrink: 0;
-		font-size: 10px;
-		font-weight: 600;
-		padding: 2px 8px;
-		border-radius: 5px;
-		border: 1px solid var(--color-accent, #6366f1);
-		background: none;
-		color: var(--color-accent, #6366f1);
-		cursor: pointer;
-	}
-	.attest.on {
-		background: #16a34a;
-		border-color: #16a34a;
-		color: #fff;
+		line-height: 1.35;
 	}
 	.ars {
 		list-style: none;

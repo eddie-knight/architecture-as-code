@@ -101,6 +101,34 @@
 
 	let canvas: CalmCanvas;
 
+	// ─── Inspector pane: fold-to-close + auto-fit width per tab ────────────────
+	type InspectorPaneApi = {
+		collapse: () => void;
+		expand: () => void;
+		resize: (size: number) => void;
+		getSize: () => number;
+		isCollapsed: () => boolean;
+		isExpanded: () => boolean;
+		getId: () => string;
+	};
+	let inspectorPane = $state<InspectorPaneApi | undefined>();
+	let inspectorCollapsed = $state(false);
+	let activeInspectorTab = $state<'properties' | 'governance'>('properties');
+	/** Remembered width (%) per tab — Governance needs more room than the Properties form. */
+	const inspectorTabSize = { properties: 16, governance: 27 };
+
+	// Size the inspector to the active tab, unless the user folded it shut.
+	$effect(() => {
+		const tab = activeInspectorTab;
+		if (!inspectorPane || inspectorCollapsed) return;
+		inspectorPane.resize(inspectorTabSize[tab]);
+	});
+
+	/** Remember a manual resize against the current tab (so switching back keeps it). */
+	function handleInspectorResize(size: number) {
+		if (!inspectorCollapsed && size > 0) inspectorTabSize[activeInspectorTab] = size;
+	}
+
 	// ─── Desktop: native title bar sync ───────────────────────────────────────
 
 	// Reactively update the native OS window title when filename or dirty state changes.
@@ -1242,6 +1270,7 @@
 		<PaneGroup direction="vertical" class="main-pane-group">
 			<!-- Top: Three-column layout (palette | canvas | properties) -->
 			<Pane defaultSize={60} minSize={30}>
+				<div class="canvas-row">
 				<PaneGroup direction="horizontal" style="height: 100%;">
 					<!-- Left: Node Palette (hidden in C4 mode) -->
 					{#if !isC4Mode()}
@@ -1390,8 +1419,17 @@
 
 					<PaneResizer class="resizer resizer-vertical" />
 
-					<!-- Right: Properties panel -->
-					<Pane defaultSize={15} minSize={5}>
+					<!-- Right: Properties panel (foldable; auto-fits the active tab) -->
+					<Pane
+						bind:this={inspectorPane}
+						defaultSize={16}
+						minSize={15}
+						collapsible
+						collapsedSize={0}
+						onCollapse={() => (inspectorCollapsed = true)}
+						onExpand={() => (inspectorCollapsed = false)}
+						onResize={handleInspectorResize}
+					>
 						<PropertiesPanel
 							{selectedNode}
 							{selectedEdge}
@@ -1399,9 +1437,21 @@
 							onmutate={handlePropertyMutation}
 							ontogglepin={handleTogglePin}
 							readonly={isC4Mode()}
+							onactivetab={(t) => (activeInspectorTab = t)}
+							oncollapse={() => inspectorPane?.collapse()}
 						/>
 					</Pane>
 				</PaneGroup>
+
+				{#if inspectorCollapsed}
+					<button
+						class="inspector-handle reopen"
+						onclick={() => inspectorPane?.expand()}
+						aria-label="Open properties panel"
+						title="Open panel"
+					>‹</button>
+				{/if}
+			</div>
 			</Pane>
 
 			<PaneResizer class="resizer resizer-horizontal" />
@@ -1847,6 +1897,44 @@
 	}
 
 	/* PaneResizer styling — thin draggable bars */
+	/* Canvas + inspector row — positioning context for the reopen handle. */
+	.canvas-row {
+		position: relative;
+		height: 100%;
+	}
+	/* Reopen tab on the right edge when the inspector is folded shut. */
+	.inspector-handle.reopen {
+		position: absolute;
+		top: 50%;
+		right: 0;
+		transform: translateY(-50%);
+		z-index: 30;
+		width: 18px;
+		height: 56px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		font-size: 14px;
+		line-height: 1;
+		background: var(--color-surface, #fff);
+		color: var(--color-text-secondary, #64748b);
+		border: 1px solid var(--color-border, #e2e8f0);
+		border-right: none;
+		border-radius: 6px 0 0 6px;
+		cursor: pointer;
+		box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06);
+	}
+	.inspector-handle.reopen:hover {
+		color: var(--color-accent, #6366f1);
+		border-color: var(--color-accent, #6366f1);
+	}
+	:global(.dark) .inspector-handle.reopen {
+		background: #0f1320;
+		border-color: #334155;
+		color: #94a3b8;
+	}
+
 	:global(.resizer) {
 		background: transparent;
 		transition: background 0.15s ease;
