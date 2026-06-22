@@ -34,7 +34,18 @@
 		setC4Level,
 		drillDown,
 		drillUpTo,
+		enterDocNavigation,
+		navigateToDoc,
+		navigateUpToDoc,
+		getDocStack,
+		isDocNavigation,
 	} from '$lib/c4/c4State.svelte';
+	import {
+		registerC4DemoSeries,
+		resolveC4Document,
+		documentHasNode,
+		C4_DEMO_ROOT_REF,
+	} from '$lib/c4/c4Documents.svelte';
 	import {
 		filterNodesForLevel,
 		filterEdgesForVisibleNodes,
@@ -114,12 +125,22 @@
 	/** Position overrides for C4 views — computed by running ELK on the filtered subset. */
 	let c4PositionOverrides = $state.raw<Map<string, { x: number; y: number; width?: number; height?: number }>>(new Map());
 
+	// ─── Cross-document C4 navigation (the multi-agent reference series) ───────
+	/** True once a linked document series is registered (drilling navigates docs). */
+	let seriesActive = $state(false);
+	/** The read-only nodes/edges of the document currently in view during doc nav. */
+	let c4DocNodes = $state.raw<Node[]>([]);
+	let c4DocEdges = $state.raw<Edge[]>([]);
+	/** Set when a drilled link can't be resolved, shown as a transient hint. */
+	let c4NavNotice = $state<string | null>(null);
+
 	/**
 	 * Derived C4 display nodes. When C4 mode is active, filters and styles nodes
 	 * for the current level and drill position. Returns raw nodes when not in C4 mode.
 	 */
 	const c4DisplayNodes = $derived.by(() => {
 		if (!isC4Mode()) return nodes;
+		if (isDocNavigation()) return c4DocNodes; // cross-document view shows the whole loaded doc
 		const level = getC4Level()!;
 		const drillParentId = getCurrentDrillParentId();
 		let filtered = filterNodesForLevel(nodes, level, drillParentId);
@@ -173,6 +194,7 @@
 	 */
 	const c4DisplayEdges = $derived.by(() => {
 		if (!isC4Mode()) return edges;
+		if (isDocNavigation()) return c4DocEdges;
 		const nonPeerIds = new Set(
 			c4DisplayNodes.filter((n) => !n.data?.c4Peer).map((n) => n.id)
 		);
@@ -300,6 +322,12 @@
 	// ─── C4 level change handler ─────────────────────────────────────────────
 
 	function handleC4LevelChange(level: string | null) {
+		// When a linked document series is loaded, the C4 buttons walk the
+		// documents; otherwise they drive the within-document node-type filter.
+		if (seriesActive) {
+			handleSeriesLevelChange(level);
+			return;
+		}
 		if (level === null) {
 			// Exit C4 mode — restore viewport, clear layout overrides
 			exitC4Mode();
@@ -324,9 +352,56 @@
 		}
 	}
 
+	// ─── Cross-document navigation (the multi-agent reference series) ──────────
+
+	/** Load a linked document into the read-only C4 navigation view. */
+	async function projectDocIntoC4View(doc: CalmArchitecture) {
+		const positionMap = await layoutCalm(doc, new Set(), 'DOWN');
+		const projected = calmToFlow(doc, positionMap);
+		c4DocNodes = projected.nodes;
+		c4DocEdges = projected.edges;
+		await tick();
+		canvas?.fitViewport?.();
+	}
+
+	function handleSeriesLevelChange(level: string | null) {
+		if (level === null) {
+			exitC4Mode();
+			c4DocNodes = [];
+			c4DocEdges = [];
+			c4NavNotice = null;
+			tick().then(() => {
+				if (savedViewport) {
+					canvas?.restoreViewport?.(savedViewport);
+					savedViewport = null;
+				}
+			});
+			return;
+		}
+		if (!isDocNavigation()) {
+			// Enter at the series root (Context); the root doc is already the model.
+			savedViewport = canvas?.saveViewport?.() ?? null;
+			const root = resolveC4Document(C4_DEMO_ROOT_REF);
+			enterDocNavigation(C4_DEMO_ROOT_REF, root?.title ?? 'Context', root?.level ?? 'context');
+			if (root) projectDocIntoC4View(root.doc);
+			return;
+		}
+		// Already navigating — jump up to that level if it's in the trail.
+		const idx = getDocStack().findIndex((d) => d.level === level);
+		if (idx >= 0) {
+			const entry = navigateUpToDoc(idx);
+			const target = entry ? resolveC4Document(entry.ref) : undefined;
+			if (target) projectDocIntoC4View(target.doc);
+		}
+	}
+
 	// ─── Drill-down handler ───────────────────────────────────────────────────
 
 	function handleC4DrillDown(node: Node) {
+		if (isDocNavigation()) {
+			handleSeriesDrill(node);
+			return;
+		}
 		if (!isC4Mode()) return;
 		// Skip peer nodes (they are faded context-only nodes, not drillable)
 		if (node.data?.c4Peer) return;
@@ -336,9 +411,41 @@
 		layoutC4View();
 	}
 
+	/** Drill a node that links to another document via details.detailed-architecture. */
+	function handleSeriesDrill(node: Node) {
+		const details = node.data?.details as { 'detailed-architecture'?: string } | undefined;
+		const ref = details?.['detailed-architecture'];
+		if (!ref) return; // this node has no linked document
+		const target = resolveC4Document(ref);
+		if (!target) {
+			c4NavNotice = 'That node links to a document that isn’t loaded.';
+			return;
+		}
+		const nodeId = String(node.data?.calmId ?? node.id);
+		// Identity-continuity guard: warn (don't block) if the linked doc doesn't
+		// contain the node it's supposed to elaborate.
+		if (!documentHasNode(target.doc, nodeId)) {
+			console.warn(`[c4] linked document ${ref} has no node "${nodeId}" — identity continuity broken`);
+		}
+		const label = String(node.data?.label ?? nodeId);
+		const result = navigateToDoc(ref, label, target.level);
+		if (result === null) {
+			c4NavNotice = `“${label}” is already in the navigation trail.`;
+			return;
+		}
+		c4NavNotice = null;
+		projectDocIntoC4View(target.doc);
+	}
+
 	// ─── Breadcrumb navigate handler ─────────────────────────────────────────
 
 	function handleBreadcrumbNavigate(index: number) {
+		if (isDocNavigation()) {
+			const entry = navigateUpToDoc(index);
+			const target = entry ? resolveC4Document(entry.ref) : undefined;
+			if (target) projectDocIntoC4View(target.doc);
+			return;
+		}
 		drillUpTo(index);
 		layoutC4View();
 	}
@@ -381,6 +488,13 @@
 
 		// Apply as if it were a file import — reuse importCalmFile logic
 		await importCalmFile(JSON.stringify(arch));
+
+		// The multi-agent reference architecture is a linked C4 document series:
+		// register it so the C4 buttons + node drilling navigate the linked docs.
+		if (templateId === 'multi-agent-ref-arch') {
+			registerC4DemoSeries();
+			seriesActive = true;
+		}
 
 		// Template load doesn't bind to a file — mark clean but without filename
 		markClean();
@@ -609,6 +723,14 @@
 			importError = 'Invalid CALM JSON: missing nodes array';
 			return;
 		}
+
+		// Loading a document resets any cross-document C4 navigation. handleTemplateLoad
+		// re-enables it for the reference series after this returns.
+		if (isC4Mode()) exitC4Mode();
+		seriesActive = false;
+		c4DocNodes = [];
+		c4DocEdges = [];
+		c4NavNotice = null;
 
 		// Clear any previous error and banner
 		importError = null;
@@ -1139,10 +1261,17 @@
 							{#if isC4Mode()}
 								<C4Breadcrumb
 									level={getC4Level()!}
-									drillStack={getC4DrillStack()}
+									drillStack={isDocNavigation()
+										? getDocStack()
+												.slice(1)
+												.map((d) => ({ nodeId: d.ref, label: d.label }))
+										: getC4DrillStack()}
 									onnavigate={handleBreadcrumbNavigate}
 									levelBadge={getC4Level()!.charAt(0).toUpperCase() + getC4Level()!.slice(1)}
 								/>
+							{/if}
+							{#if c4NavNotice}
+								<div class="c4-nav-notice" role="status">{c4NavNotice}</div>
 							{/if}
 
 							<!-- Floating toolbar (layout controls + dark mode toggle) -->
@@ -1459,6 +1588,21 @@
 	}
 
 	/* ─── C4 empty state ─────────────────────────────────────────── */
+
+	.c4-nav-notice {
+		position: absolute;
+		top: 36px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 5;
+		padding: 6px 12px;
+		font-size: 12px;
+		border-radius: 6px;
+		background: #fef3c7;
+		color: #92400e;
+		border: 1px solid #fcd34d;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+	}
 
 	.c4-empty-state {
 		display: flex;
