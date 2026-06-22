@@ -108,9 +108,11 @@ import opengrisLocalDev from './opengris-local-dev.json';
 import opengrisMarketRisk from './opengris-market-risk.json';
 import opengrisScientificResearch from './opengris-scientific-research.json';
 import opengrisMultiCloud from './opengris-multi-cloud.json';
+import aigfMultiAgentRefArch from './aigf-multi-agent-ref-arch.json';
 
 /**
- * Register all 10 templates (6 FluxNova + 4 OpenGRIS).
+ * Register all bundled templates (6 FluxNova + 4 OpenGRIS + the FINOS
+ * Multi-Agent Reference Architecture — the canvas for AIGF + CCC governance).
  * Call once at module level in +page.svelte (alongside initAllPacks).
  */
 export function initAllTemplates(): void {
@@ -124,4 +126,5 @@ export function initAllTemplates(): void {
 	registerTemplate(opengrisMarketRisk as CalmTemplate);
 	registerTemplate(opengrisScientificResearch as CalmTemplate);
 	registerTemplate(opengrisMultiCloud as CalmTemplate);
+	registerTemplate(aigfMultiAgentRefArch as unknown as CalmTemplate);
 }
