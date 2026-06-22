@@ -47,6 +47,15 @@ export function classifyNodeC4Level(calmType: string): C4Level {
 	return 'component';
 }
 
+/**
+ * Whether a keyboard event target is (or sits inside) a focusable control —
+ * used to keep a canvas-region key handler from hijacking keys aimed at a
+ * breadcrumb button, input, etc.
+ */
+export function isInteractiveKeyTarget(el: HTMLElement | null): boolean {
+	return !!el?.closest('button, a, input, select, textarea');
+}
+
 // ─── External Detection ───────────────────────────────────────────────────────
 
 /**

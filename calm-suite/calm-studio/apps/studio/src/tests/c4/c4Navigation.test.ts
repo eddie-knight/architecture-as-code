@@ -21,9 +21,11 @@ import {
 	resetC4State,
 	getC4Level,
 	enterC4Mode,
+	exitC4Mode,
 	drillDown,
 	getC4DrillStack,
 } from '$lib/c4/c4State.svelte';
+import { isInteractiveKeyTarget } from '$lib/c4/c4Filter';
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 
 const NS = 'https://calm.finos.org/marefarch';
@@ -163,5 +165,24 @@ describe('C4 navigation — edge cases (review hardening)', () => {
 		registerC4Document('ref', doc);
 		expect(documentHasNode(resolveC4Document('ref')!.doc, 'agent-layer')).toBe(true);
 		expect(documentHasNode(resolveC4Document('ref')!.doc, 'nope')).toBe(false);
+	});
+
+	it('the edit-bridge (exitC4Mode while navigating) leaves no doc trail', () => {
+		enterDocNavigation('ctx', 'Ctx', 'context');
+		navigateToDoc('layer', 'Layer', 'container');
+		exitC4Mode(); // what handleEditCurrentDoc does to leave the read-only nav
+		expect(isDocNavigation()).toBe(false);
+		expect(getC4Level()).toBeNull();
+		expect(getCurrentDocRef()).toBeNull();
+	});
+
+	it('isInteractiveKeyTarget keeps canvas keys from hijacking focused controls', () => {
+		const button = document.createElement('button');
+		const span = document.createElement('span');
+		button.appendChild(span);
+		expect(isInteractiveKeyTarget(button)).toBe(true);
+		expect(isInteractiveKeyTarget(span)).toBe(true); // closest('button')
+		expect(isInteractiveKeyTarget(document.createElement('div'))).toBe(false);
+		expect(isInteractiveKeyTarget(null)).toBe(false);
 	});
 });

@@ -144,7 +144,7 @@
 					onclick={() => onc4levelchange?.(seg.key)}
 					aria-pressed={c4Level === seg.key}
 					disabled={unreachable}
-					title={unreachable ? `Drill into a node to reach the ${seg.key} level` : undefined}
+					title={unreachable ? `Open Context, then drill into a node to reach the ${seg.key} level` : undefined}
 				>
 					{seg.label}
 				</button>

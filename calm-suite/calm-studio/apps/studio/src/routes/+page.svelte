@@ -55,6 +55,7 @@
 		applyC4Styles,
 		hasDrillableChildren,
 		classifyNodeC4Level,
+		isInteractiveKeyTarget,
 	} from '$lib/c4/c4Filter';
 	import type { C4Level } from '$lib/c4/c4Filter';
 	import { toggleTheme, isDark } from '$lib/stores/theme.svelte';
@@ -535,6 +536,19 @@
 		handleC4DrillDown(c4SelectedNode);
 	}
 
+	/**
+	 * Canvas-region keyboard: Enter/Space drills the selected C4 node — but NOT
+	 * when the key was aimed at a focused control (a breadcrumb button, an input),
+	 * so activating a breadcrumb doesn't also fire a drill in the opposite direction.
+	 */
+	function handleCanvasKeydown(e: KeyboardEvent) {
+		if (!isC4Mode() || !c4SelectedNode) return;
+		if (e.key !== 'Enter' && e.key !== ' ') return;
+		if (isInteractiveKeyTarget(e.target as HTMLElement | null)) return;
+		e.preventDefault();
+		handleC4KeyDrill();
+	}
+
 	// ─── Breadcrumb navigate handler ─────────────────────────────────────────
 
 	function handleBreadcrumbNavigate(index: number) {
@@ -568,7 +582,9 @@
 		const projected = calmToFlow(target.doc, positionMap);
 		nodes = markDrillableNodes(projected.nodes);
 		edges = projected.edges;
-		markClean();
+		// This is a layer sub-document, not the user's saved file — mark dirty so the
+		// unsaved indicator persists and a Save prompts for its own filename.
+		markDirty();
 		setC4NavNotice(`Editing ${target.title}. Apply governance from the inspector, or drill again.`);
 		await tick();
 		canvas?.fitViewport?.();
@@ -1417,12 +1433,7 @@
 							class:c4-component={getC4Level() === 'component'}
 							class:has-arch-decorator={hasArchDecorator}
 							role="main"
-							onkeydown={(e) => {
-								if (isC4Mode() && e.key === 'Enter' && c4SelectedNode) {
-									e.preventDefault();
-									handleC4KeyDrill();
-								}
-							}}
+							onkeydown={handleCanvasKeydown}
 						>
 							<!-- C4 Breadcrumb navigation bar (visible only in C4 mode) -->
 							{#if isC4Mode()}
