@@ -5,10 +5,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 import DetailsLinkSection from '$lib/properties/DetailsLinkSection.svelte';
 import { applyFromJson, getModel, resetModel } from '$lib/stores/calmModel.svelte';
+import { registerC4Document, clearC4Documents } from '$lib/c4/c4Documents.svelte';
 import type { Node } from '@xyflow/svelte';
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 
-beforeEach(() => resetModel());
+beforeEach(() => {
+	resetModel();
+	clearC4Documents();
+});
 
 const nodeFor = (details?: Record<string, string>): Node =>
 	({ id: 'agent-layer', data: { calmId: 'agent-layer', label: 'Agent Layer', details } }) as unknown as Node;
@@ -51,5 +55,22 @@ describe('DetailsLinkSection — authoring the C4 link', () => {
 		await fireEvent.input(da, { target: { value: '' } });
 		await fireEvent.blur(da);
 		expect(detailsOf('agent-layer')).toBeUndefined();
+	});
+
+	it('shows resolution feedback when the ref resolves to a registered document', async () => {
+		const ref = 'https://x/agent-runtime.arch.json';
+		registerC4Document(ref, {
+			nodes: [{ 'unique-id': 'agent-runtime', 'node-type': 'service', name: 'Agent Runtime', description: 'x' }],
+			relationships: [],
+		});
+		applyFromJson(archWith({ 'detailed-architecture': ref }));
+		const utils = render(DetailsLinkSection, { props: { node: nodeFor({ 'detailed-architecture': ref }) } });
+		expect(await utils.findByText(/Resolves → Agent Runtime/)).toBeTruthy();
+	});
+
+	it('shows "not loaded" when the ref does not resolve', async () => {
+		applyFromJson(archWith({ 'detailed-architecture': 'https://x/missing.json' }));
+		const utils = render(DetailsLinkSection, { props: { node: nodeFor({ 'detailed-architecture': 'https://x/missing.json' }) } });
+		expect(await utils.findByText(/not loaded/i)).toBeTruthy();
 	});
 });

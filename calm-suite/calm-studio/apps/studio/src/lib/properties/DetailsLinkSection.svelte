@@ -11,6 +11,7 @@
 <script lang="ts">
 	import type { Node } from '@xyflow/svelte';
 	import { updateNodeProperty } from '$lib/stores/calmModel.svelte';
+	import { resolveC4Document } from '$lib/c4/c4Documents.svelte';
 
 	let {
 		node,
@@ -20,21 +21,17 @@
 		onmutate?: () => void;
 	} = $props();
 
-	let detailedArch = $state('');
-	let requiredPattern = $state('');
-	let expanded = $state(false);
-
-	// Sync from the selected node (only on selection change, so typing isn't clobbered).
-	$effect(() => {
-		const _id = node.id; // reactive dependency on selection
-		void _id;
-		const d = (node.data?.details ?? {}) as Record<string, string>;
-		detailedArch = d['detailed-architecture'] ?? '';
-		requiredPattern = d['required-pattern'] ?? '';
-		if (d['detailed-architecture'] || d['required-pattern']) expanded = true;
-	});
+	// Seeded once per node — NodeProperties wraps this in {#key node.id}, so a new
+	// selection remounts with fresh values (no effect-driven sync to clobber typing).
+	// svelte-ignore state_referenced_locally
+	const initial = (node.data?.details ?? {}) as { 'detailed-architecture'?: string; 'required-pattern'?: string };
+	let detailedArch = $state(initial['detailed-architecture'] ?? '');
+	let requiredPattern = $state(initial['required-pattern'] ?? '');
+	let expanded = $state(Boolean(initial['detailed-architecture'] || initial['required-pattern']));
 
 	const linked = $derived(detailedArch.trim().length > 0);
+	// Reactive resolution feedback: does the entered ref resolve to a registered document?
+	const resolved = $derived(linked ? resolveC4Document(detailedArch.trim()) : undefined);
 
 	function commit() {
 		const calmId = String(node.data?.calmId ?? node.id);
@@ -76,6 +73,11 @@
 					placeholder="https://… or path to the detailed CALM document"
 					spellcheck="false"
 				/>
+				{#if linked}
+					<span class="resolve" class:ok={resolved}>
+						{resolved ? `Resolves → ${resolved.title}` : 'Not loaded in this session'}
+					</span>
+				{/if}
 			</label>
 			<label class="field">
 				<span class="field-label">Required pattern</span>
@@ -183,5 +185,12 @@
 	.field input:focus {
 		outline: 2px solid var(--color-accent, #6366f1);
 		outline-offset: -1px;
+	}
+	.resolve {
+		font-size: 10px;
+		color: var(--color-text-tertiary, #94a3b8);
+	}
+	.resolve.ok {
+		color: #16a34a;
 	}
 </style>

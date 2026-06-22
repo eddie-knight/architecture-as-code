@@ -44,6 +44,7 @@
 		registerC4DemoSeries,
 		resolveC4Document,
 		documentHasNode,
+		clearC4Documents,
 		C4_DEMO_ROOT_REF,
 	} from '$lib/c4/c4Documents.svelte';
 	import {
@@ -133,6 +134,39 @@
 	let c4DocEdges = $state.raw<Edge[]>([]);
 	/** Set when a drilled link can't be resolved, shown as a transient hint. */
 	let c4NavNotice = $state<string | null>(null);
+	/** True while a navigated document's layout is being computed (suppresses the empty-state flash). */
+	let c4DocLoading = $state(false);
+	/** Monotonic guard so a slow layout can't overwrite a newer navigation (stale-write race). */
+	let c4NavSeq = 0;
+	let c4NavNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+	/** True while a document is loading — gates C4 buttons so a click can't race the load. */
+	let importing = $state(false);
+
+	/** Reset all cross-document C4 navigation state (load/new/workspace-switch). */
+	function resetC4Navigation() {
+		if (isC4Mode()) exitC4Mode();
+		seriesActive = false;
+		c4DocNodes = [];
+		c4DocEdges = [];
+		c4DocLoading = false;
+		setC4NavNotice(null);
+		clearC4Documents();
+	}
+
+	/** Show a transient navigation notice that auto-dismisses. */
+	function setC4NavNotice(message: string | null) {
+		if (c4NavNoticeTimer) {
+			clearTimeout(c4NavNoticeTimer);
+			c4NavNoticeTimer = null;
+		}
+		c4NavNotice = message;
+		if (message) {
+			c4NavNoticeTimer = setTimeout(() => {
+				c4NavNotice = null;
+				c4NavNoticeTimer = null;
+			}, 4500);
+		}
+	}
 
 	/**
 	 * Derived C4 display nodes. When C4 mode is active, filters and styles nodes
@@ -322,6 +356,7 @@
 	// ─── C4 level change handler ─────────────────────────────────────────────
 
 	function handleC4LevelChange(level: string | null) {
+		if (importing) return; // ignore C4 interactions while a document is loading
 		// When a linked document series is loaded, the C4 buttons walk the
 		// documents; otherwise they drive the within-document node-type filter.
 		if (seriesActive) {
@@ -356,12 +391,23 @@
 
 	/** Load a linked document into the read-only C4 navigation view. */
 	async function projectDocIntoC4View(doc: CalmArchitecture) {
+		const seq = ++c4NavSeq; // guard against a slow layout overwriting a newer nav
+		c4DocLoading = true;
 		const positionMap = await layoutCalm(doc, new Set(), 'DOWN');
+		if (seq !== c4NavSeq) return; // superseded — discard this stale result
 		const projected = calmToFlow(doc, positionMap);
-		c4DocNodes = projected.nodes;
+		// Mark nodes whose detailed-architecture link resolves so they get a drill affordance.
+		c4DocNodes = projected.nodes.map((n) => {
+			const ref = (n.data?.details as { 'detailed-architecture'?: string } | undefined)?.[
+				'detailed-architecture'
+			];
+			if (!ref || !resolveC4Document(ref)) return n;
+			return { ...n, class: `${n.class ?? ''} c4-drillable`.trim(), data: { ...n.data, c4Drillable: true } };
+		});
 		c4DocEdges = projected.edges;
+		c4DocLoading = false;
 		await tick();
-		canvas?.fitViewport?.();
+		if (seq === c4NavSeq) canvas?.fitViewport?.();
 	}
 
 	function handleSeriesLevelChange(level: string | null) {
@@ -369,7 +415,8 @@
 			exitC4Mode();
 			c4DocNodes = [];
 			c4DocEdges = [];
-			c4NavNotice = null;
+			c4DocLoading = false;
+			setC4NavNotice(null);
 			tick().then(() => {
 				if (savedViewport) {
 					canvas?.restoreViewport?.(savedViewport);
@@ -388,16 +435,19 @@
 		}
 		// Already navigating — jump up to that level if it's in the trail.
 		const idx = getDocStack().findIndex((d) => d.level === level);
-		if (idx >= 0) {
-			const entry = navigateUpToDoc(idx);
-			const target = entry ? resolveC4Document(entry.ref) : undefined;
-			if (target) projectDocIntoC4View(target.doc);
+		if (idx < 0) {
+			setC4NavNotice(`Drill into a node to reach the ${level} level.`);
+			return;
 		}
+		const entry = navigateUpToDoc(idx);
+		const target = entry ? resolveC4Document(entry.ref) : undefined;
+		if (target) projectDocIntoC4View(target.doc);
 	}
 
 	// ─── Drill-down handler ───────────────────────────────────────────────────
 
 	function handleC4DrillDown(node: Node) {
+		if (importing) return;
 		if (isDocNavigation()) {
 			handleSeriesDrill(node);
 			return;
@@ -418,7 +468,7 @@
 		if (!ref) return; // this node has no linked document
 		const target = resolveC4Document(ref);
 		if (!target) {
-			c4NavNotice = 'That node links to a document that isn’t loaded.';
+			setC4NavNotice('That node links to a document that isn’t loaded.');
 			return;
 		}
 		const nodeId = String(node.data?.calmId ?? node.id);
@@ -430,10 +480,10 @@
 		const label = String(node.data?.label ?? nodeId);
 		const result = navigateToDoc(ref, label, target.level);
 		if (result === null) {
-			c4NavNotice = `“${label}” is already in the navigation trail.`;
+			setC4NavNotice(`“${label}” is already in the navigation trail.`);
 			return;
 		}
-		c4NavNotice = null;
+		setC4NavNotice(null);
 		projectDocIntoC4View(target.doc);
 	}
 
@@ -725,12 +775,10 @@
 		}
 
 		// Loading a document resets any cross-document C4 navigation. handleTemplateLoad
-		// re-enables it for the reference series after this returns.
-		if (isC4Mode()) exitC4Mode();
-		seriesActive = false;
-		c4DocNodes = [];
-		c4DocEdges = [];
-		c4NavNotice = null;
+		// re-enables it for the reference series after this returns. `importing` gates
+		// the C4 buttons so a click during the async load can't race the reset.
+		importing = true;
+		resetC4Navigation();
 
 		// Clear any previous error and banner
 		importError = null;
@@ -764,6 +812,7 @@
 		// Fit view after DOM update
 		await tick();
 		canvas?.fitViewport();
+		importing = false;
 	}
 
 	// ─── File operations ──────────────────────────────────────────────────────
@@ -834,6 +883,7 @@
 		resetHistory();
 		resetFileState();
 		clearValidation();
+		resetC4Navigation(); // don't leave a stale C4 series/trail on the empty canvas
 		nodes = [];
 		edges = [];
 	}
@@ -1261,6 +1311,7 @@
 							{#if isC4Mode()}
 								<C4Breadcrumb
 									level={getC4Level()!}
+									rootLabel={isDocNavigation() ? (getDocStack()[0]?.label ?? 'Context') : 'All Systems'}
 									drillStack={isDocNavigation()
 										? getDocStack()
 												.slice(1)
@@ -1271,7 +1322,7 @@
 								/>
 							{/if}
 							{#if c4NavNotice}
-								<div class="c4-nav-notice" role="status">{c4NavNotice}</div>
+								<div class="c4-nav-notice" role="alert">{c4NavNotice}</div>
 							{/if}
 
 							<!-- Floating toolbar (layout controls + dark mode toggle) -->
@@ -1330,11 +1381,20 @@
 							</div>
 
 							<SvelteFlowProvider>
-								{#if isC4Mode() && c4DisplayNodes.length === 0}
+								{#if isC4Mode() && c4DocLoading}
+									<!-- Loading a navigated document -->
+									<div class="c4-empty-state">
+										<p>Loading…</p>
+									</div>
+								{:else if isC4Mode() && c4DisplayNodes.length === 0}
 									<!-- Empty C4 view -->
 									<div class="c4-empty-state">
-										<p>No {getC4Level()} level nodes found in this architecture.</p>
-										<p class="c4-empty-hint">Try a different C4 level, or add {getC4Level()} type nodes to your architecture.</p>
+										{#if isDocNavigation()}
+											<p>This document has no nodes to display.</p>
+										{:else}
+											<p>No {getC4Level()} level nodes found in this architecture.</p>
+											<p class="c4-empty-hint">Try a different C4 level, or add {getC4Level()} type nodes to your architecture.</p>
+										{/if}
 									</div>
 								{:else if isC4Mode()}
 									<!-- C4 mode: pass derived display arrays (cannot bind: to derived) -->
@@ -1602,6 +1662,23 @@
 		color: #92400e;
 		border: 1px solid #fcd34d;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+	}
+	:global(.dark) .c4-nav-notice {
+		background: #422006;
+		color: #fde68a;
+		border-color: #854d0e;
+	}
+
+	/* Nodes that link to a detailed document get a drill affordance in C4 view. */
+	:global(.svelte-flow__node.c4-drillable) {
+		cursor: zoom-in;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:global(*) {
+			transition-duration: 0.01ms !important;
+			animation-duration: 0.01ms !important;
+		}
 	}
 
 	.c4-empty-state {

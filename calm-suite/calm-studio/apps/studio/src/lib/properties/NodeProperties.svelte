@@ -248,8 +248,10 @@
 
 	<GemaraSections elementId={String(node.data.calmId)} {onmutate} />
 
-	<!-- C4 detailed-architecture link authoring -->
-	<DetailsLinkSection {node} {onmutate} />
+	<!-- C4 detailed-architecture link authoring ({#key} remounts per selection) -->
+	{#key node.id}
+		<DetailsLinkSection {node} {onmutate} />
+	{/key}
 
 	<!-- Custom metadata section -->
 	<CustomMetadata nodeId={node.data?.calmId} metadata={node.data?.customMetadata ?? {}} {onmutate} />

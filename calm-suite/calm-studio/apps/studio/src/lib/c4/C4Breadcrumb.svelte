@@ -21,24 +21,27 @@
 		drillStack = [],
 		onnavigate,
 		levelBadge,
+		rootLabel = 'All Systems',
 	}: {
 		/** Current C4 level: 'context' | 'container' | 'component' */
 		level: string;
 		/** Current drill-down path — each entry is { nodeId, label }. */
 		drillStack?: { nodeId: string; label: string }[];
-		/** Called when a breadcrumb segment is clicked. index=0 = root ("All Systems"). */
+		/** Called when a breadcrumb segment is clicked. index=0 = root. */
 		onnavigate?: (index: number) => void;
 		/** Badge label to display on the right (e.g. "Context", "Container", "Component"). */
 		levelBadge?: string;
+		/** Label for the root segment (within-doc: "All Systems"; doc trail: the context document). */
+		rootLabel?: string;
 	} = $props();
 
 	/**
 	 * All breadcrumb segments to render.
-	 * Index 0 = "All Systems" root. Subsequent entries from drillStack.
+	 * Index 0 = root. Subsequent entries from drillStack.
 	 * The last segment is the current location (not clickable).
 	 */
 	const segments = $derived([
-		{ label: 'All Systems', index: 0 },
+		{ label: rootLabel, index: 0 },
 		...drillStack.map((entry, i) => ({ label: entry.label, index: i + 1 })),
 	]);
 </script>
