@@ -25,6 +25,20 @@ export type DrillEntry = {
 	label: string;
 };
 
+/** A single document in the cross-document C4 navigation trail. */
+export type DocEntry = {
+	/** The detailed-architecture ref of this document (its identity in the doc set). */
+	ref: string;
+	/** Display label (the linked node's name, or the document title at the root). */
+	label: string;
+	/** The C4 level this document sits at (derived from trail depth). */
+	level: C4Level;
+};
+
+/** C4 levels in depth order. Deeper documents stay at 'component'. */
+const LEVELS: C4Level[] = ['context', 'container', 'component'];
+const levelForDepth = (depth: number): C4Level => LEVELS[Math.min(depth, LEVELS.length - 1)]!;
+
 // ─── Module-level state ───────────────────────────────────────────────────────
 
 /** Current C4 level. null means C4 mode is off (normal editing). */
@@ -32,6 +46,12 @@ let currentLevel = $state<C4Level | null>(null);
 
 /** Drill-down navigation stack. Empty = at the top level of the current C4 view. */
 let drillStack = $state<DrillEntry[]>([]);
+
+/**
+ * Cross-document navigation trail. Empty = within-document mode (node-type
+ * filter). Non-empty = navigating linked documents (each entry is one doc).
+ */
+let docStack = $state<DocEntry[]>([]);
 
 // ─── Getters ─────────────────────────────────────────────────────────────────
 
@@ -85,6 +105,58 @@ export function enterC4Mode(level: C4Level): void {
 export function exitC4Mode(): void {
 	currentLevel = null;
 	drillStack = [];
+	docStack = [];
+}
+
+// ─── Cross-document navigation (drilling linked documents) ──────────────────
+
+/** The document navigation trail. Empty = within-document mode. */
+export function getDocStack(): DocEntry[] {
+	return docStack;
+}
+
+/** True when navigating across linked documents (vs. within-doc node filter). */
+export function isDocNavigation(): boolean {
+	return docStack.length > 0;
+}
+
+/** The ref of the document currently in view, or null if not in doc navigation. */
+export function getCurrentDocRef(): string | null {
+	return docStack.length > 0 ? docStack[docStack.length - 1]!.ref : null;
+}
+
+/**
+ * Enter cross-document navigation at the root (Context) document.
+ * `ref` is its detailed-architecture identity; `label` its display name.
+ */
+export function enterDocNavigation(ref: string, label: string): void {
+	currentLevel = 'context';
+	drillStack = [];
+	docStack = [{ ref, label, level: 'context' }];
+}
+
+/**
+ * Push a linked document onto the trail (drilling down a level). Returns the
+ * C4 level the new document sits at.
+ */
+export function navigateToDoc(ref: string, label: string): C4Level {
+	const level = levelForDepth(docStack.length);
+	docStack = [...docStack, { ref, label, level }];
+	currentLevel = level;
+	drillStack = [];
+	return level;
+}
+
+/**
+ * Navigate back up the trail to the document at `index` (inclusive). Returns the
+ * document now in view, or null if the trail is empty.
+ */
+export function navigateUpToDoc(index: number): DocEntry | null {
+	docStack = docStack.slice(0, index + 1);
+	const top = docStack[docStack.length - 1] ?? null;
+	currentLevel = top?.level ?? null;
+	drillStack = [];
+	return top;
 }
 
 /**
@@ -130,4 +202,5 @@ export function drillUpTo(index: number): void {
 export function resetC4State(): void {
 	currentLevel = null;
 	drillStack = [];
+	docStack = [];
 }
