@@ -86,6 +86,11 @@ export function resolveC4Document(ref: string): C4Document | undefined {
 	return documents.get(ref);
 }
 
+/** All registered documents (for the link-authoring picker). */
+export function listC4Documents(): C4Document[] {
+	return [...documents.values()];
+}
+
 /** Whether any documents are registered (a series/demo is active). */
 export function hasC4Documents(): boolean {
 	return documents.size > 0;

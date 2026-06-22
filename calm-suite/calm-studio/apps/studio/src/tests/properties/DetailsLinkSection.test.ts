@@ -73,4 +73,25 @@ describe('DetailsLinkSection — authoring the C4 link', () => {
 		const utils = render(DetailsLinkSection, { props: { node: nodeFor({ 'detailed-architecture': 'https://x/missing.json' }) } });
 		expect(await utils.findByText(/not loaded/i)).toBeTruthy();
 	});
+
+	it('offers a picker of session-registered docs and links the node when one is chosen', async () => {
+		registerC4Document('agent-layer.arch.json', {
+			nodes: [{ 'unique-id': 'agent-layer', 'node-type': 'system', name: 'Agent Layer', description: 'x' }],
+			relationships: [],
+		});
+		applyFromJson(archWith());
+		const utils = render(DetailsLinkSection, { props: { node: nodeFor(), onmutate: vi.fn() } });
+		await fireEvent.click(utils.getByRole('button', { name: /detailed architecture/i }));
+
+		const picker = utils.getByRole('combobox'); // the registered-doc <select>
+		await fireEvent.change(picker, { target: { value: 'agent-layer.arch.json' } });
+		expect(detailsOf('agent-layer')).toEqual({ 'detailed-architecture': 'agent-layer.arch.json' });
+	});
+
+	it('omits the picker when no documents are registered', async () => {
+		applyFromJson(archWith());
+		const utils = render(DetailsLinkSection, { props: { node: nodeFor() } });
+		await fireEvent.click(utils.getByRole('button', { name: /detailed architecture/i }));
+		expect(utils.queryByRole('combobox')).toBeNull();
+	});
 });

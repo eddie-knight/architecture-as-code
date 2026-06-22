@@ -29,10 +29,6 @@
 		ontemplates,
 		filename = null,
 		isDirty = false,
-		c4Level = null,
-		onc4levelchange,
-		c4SeriesMode = false,
-		c4ReachableLevels = null,
 		showScalerTomlExport = false,
 		flows = [],
 		activeFlowId = null,
@@ -52,14 +48,6 @@
 		ontemplates?: () => void;
 		filename?: string | null;
 		isDirty?: boolean;
-		/** Current C4 view level. null = "All" (show everything), or 'context' | 'container' | 'component'. */
-		c4Level?: string | null;
-		/** Called when user clicks a C4 level segment button. level is null for "All". */
-		onc4levelchange?: (level: string | null) => void;
-		/** True when a linked document series is loaded — the levels navigate documents. */
-		c4SeriesMode?: boolean;
-		/** In series mode, the levels reachable in the current trail (others are disabled). */
-		c4ReachableLevels?: string[] | null;
 		/** When true, shows the Scaler.toml export option (hidden when no OpenGRIS nodes). */
 		showScalerTomlExport?: boolean;
 		/** List of flows from the architecture, shown in dropdown when non-empty. */
@@ -69,13 +57,6 @@
 		/** Called when user selects a flow or "None". Receives flow ID or null. */
 		onflowchange?: (id: string | null) => void;
 	} = $props();
-
-	const C4_SEGMENTS = [
-		{ key: null, label: 'All' },
-		{ key: 'context', label: 'Context' },
-		{ key: 'container', label: 'Container' },
-		{ key: 'component', label: 'Component' },
-	] as const;
 
 	const DEMOS = [
 		{ id: 'ecommerce', name: 'E-Commerce Storefront', path: '/demos/ecommerce.calm.json' },
@@ -118,38 +99,9 @@
 <svelte:window onclick={handleClickOutside} />
 
 <header class="toolbar" role="banner">
-	<!-- Left: App name + C4 view selector + Templates button -->
+	<!-- Left: App name + Templates button -->
 	<div class="toolbar-left">
 		<span class="app-name">CalmStudio</span>
-		<div
-			class="c4-selector"
-			class:series={c4SeriesMode}
-			role="group"
-			aria-label={c4SeriesMode ? 'Linked document navigation' : 'C4 view level'}
-		>
-			{#if c4SeriesMode}
-				<!-- signals that the levels now walk linked documents, not a node filter -->
-				<svg class="c4-link-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-					<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" stroke-linecap="round" />
-					<path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" stroke-linecap="round" />
-				</svg>
-			{/if}
-			{#each C4_SEGMENTS as seg}
-				{@const unreachable =
-					c4SeriesMode && seg.key !== null && c4ReachableLevels !== null && !c4ReachableLevels.includes(seg.key)}
-				<button
-					type="button"
-					class="c4-btn"
-					class:active={c4Level === seg.key}
-					onclick={() => onc4levelchange?.(seg.key)}
-					aria-pressed={c4Level === seg.key}
-					disabled={unreachable}
-					title={unreachable ? `Open Context, then drill into a node to reach the ${seg.key} level` : undefined}
-				>
-					{seg.label}
-				</button>
-			{/each}
-		</div>
 
 		<!-- Templates button -->
 		{#if ontemplates}
@@ -702,76 +654,4 @@
 		box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
 	}
 
-	/* ─── C4 view level segmented control ────────────────────── */
-
-	.c4-selector {
-		display: flex;
-		align-items: center;
-		gap: 0;
-		border: 1px solid var(--color-border, #e2e8f0);
-		border-radius: 6px;
-		overflow: hidden;
-	}
-	/* Series mode: the levels walk linked documents — tinted + link glyph. */
-	.c4-selector.series {
-		border-color: var(--color-accent, #6366f1);
-	}
-	.c4-link-icon {
-		color: var(--color-accent, #6366f1);
-		margin: 0 4px 0 6px;
-		flex-shrink: 0;
-	}
-
-	.c4-btn {
-		padding: 2px 10px;
-		height: 22px;
-		font-size: 11px;
-		font-family: var(--font-sans);
-		font-weight: 500;
-		border: none;
-		border-right: 1px solid var(--color-border, #e2e8f0);
-		background: transparent;
-		cursor: pointer;
-		color: var(--color-text-secondary);
-		transition: background 0.15s, color 0.15s;
-		white-space: nowrap;
-	}
-
-	.c4-btn:last-child {
-		border-right: none;
-	}
-
-	.c4-btn.active {
-		background: var(--color-accent, #3b82f6);
-		color: white;
-	}
-
-	.c4-btn:hover:not(.active):not(:disabled) {
-		background: var(--color-surface-tertiary, #f1f5f9);
-		color: var(--color-text-primary);
-	}
-
-	.c4-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	:global(.dark) .c4-selector {
-		border-color: #334155;
-	}
-
-	:global(.dark) .c4-btn {
-		color: #94a3b8;
-		border-right-color: #334155;
-	}
-
-	:global(.dark) .c4-btn.active {
-		background: #60a5fa;
-		color: #0f172a;
-	}
-
-	:global(.dark) .c4-btn:hover:not(.active) {
-		background: #1e293b;
-		color: #e2e8f0;
-	}
 </style>

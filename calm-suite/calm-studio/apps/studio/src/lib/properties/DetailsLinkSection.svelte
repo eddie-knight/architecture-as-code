@@ -11,7 +11,7 @@
 <script lang="ts">
 	import type { Node } from '@xyflow/svelte';
 	import { updateNodeProperty } from '$lib/stores/calmModel.svelte';
-	import { resolveC4Document } from '$lib/c4/c4Documents.svelte';
+	import { resolveC4Document, listC4Documents } from '$lib/c4/c4Documents.svelte';
 
 	let {
 		node,
@@ -32,6 +32,8 @@
 	const linked = $derived(detailedArch.trim().length > 0);
 	// Reactive resolution feedback: does the entered ref resolve to a registered document?
 	const resolved = $derived(linked ? resolveC4Document(detailedArch.trim()) : undefined);
+	// Documents loaded this session — pick one to link to (guaranteed to resolve).
+	const loadedDocs = $derived(listC4Documents());
 
 	function commit() {
 		const calmId = String(node.data?.calmId ?? node.id);
@@ -63,8 +65,19 @@
 				Link this node to the document that elaborates it. The linked document's root node
 				should reuse this node's id.
 			</p>
+			{#if loadedDocs.length > 0}
+				<label class="field">
+					<span class="field-label">Link to a loaded document</span>
+					<select bind:value={detailedArch} onchange={commit}>
+						<option value="">— choose a document opened this session —</option>
+						{#each loadedDocs as d}
+							<option value={d.ref}>{d.title} — {d.ref}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
 			<label class="field">
-				<span class="field-label">Detailed architecture</span>
+				<span class="field-label">Detailed architecture {loadedDocs.length > 0 ? '(or paste a ref)' : ''}</span>
 				<input
 					type="text"
 					bind:value={detailedArch}
@@ -166,7 +179,8 @@
 		font-weight: 600;
 		color: var(--color-text-secondary, #64748b);
 	}
-	.field input {
+	.field input,
+	.field select {
 		width: 100%;
 		box-sizing: border-box;
 		padding: 5px 8px;
@@ -177,12 +191,17 @@
 		background: var(--color-surface, #fff);
 		color: var(--color-text-primary, #1e293b);
 	}
-	:global(.dark) .field input {
+	.field select {
+		font-family: var(--font-sans);
+	}
+	:global(.dark) .field input,
+	:global(.dark) .field select {
 		background: #0f1320;
 		border-color: #334155;
 		color: #e2e8f0;
 	}
-	.field input:focus {
+	.field input:focus,
+	.field select:focus {
 		outline: 2px solid var(--color-accent, #6366f1);
 		outline-offset: -1px;
 	}

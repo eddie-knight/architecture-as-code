@@ -29,29 +29,23 @@
 		getC4Level,
 		getC4Trail,
 		getCurrentFrame,
-		getC4ReachableLevels,
 		getActiveDocumentRef,
-		getActiveNodeDrillId,
 		enterC4,
 		exitC4,
 		drillIntoDocument,
-		drillIntoNode,
 		navigateUpTo,
 	} from '$lib/c4/c4State.svelte';
 	import {
 		registerC4DemoSeries,
+		registerC4Document,
 		resolveC4Document,
 		documentHasNode,
 		clearC4Documents,
-		C4_DEMO_ROOT_REF,
 	} from '$lib/c4/c4Documents.svelte';
 	import {
 		filterEdgesForVisibleNodes,
-		liftEdgesForLevel,
 		applyC4Styles,
-		getSubtree,
 		isDrillable,
-		hasDrillableChildren,
 		isInteractiveKeyTarget,
 	} from '$lib/c4/c4Filter';
 	import type { C4Level } from '$lib/c4/c4Filter';
@@ -146,7 +140,8 @@
 		c4DocLoading = false;
 		c4SeriesHint = false;
 		setC4NavNotice(null);
-		clearC4Documents();
+		// NB: the document registry is NOT cleared here — it accumulates across
+		// loads so links between session-opened files resolve. handleNew clears it.
 	}
 
 	/** The active document's full projection — the loaded linked doc, or the root model. */
@@ -173,26 +168,19 @@
 	}
 
 	/**
-	 * Derived C4 display nodes. In C4 mode, shows the active document's full
-	 * projection — or, when focused into a node, that node's subtree — styled for
-	 * the current level. No node-type filtering; nodes drill or they don't.
+	 * Derived C4 display nodes — the active document's full projection, styled for
+	 * the current level. One file = one diagram; drilling jumps to a linked file.
 	 */
 	const c4DisplayNodes = $derived.by(() => {
 		if (!isC4Mode()) return nodes;
-		const all = activeC4Nodes();
-		const drillId = getActiveNodeDrillId();
-		const level = getC4Level() ?? 'context';
-		const display = drillId ? getSubtree(drillId, all) : all;
-		return applyC4Styles(display, level);
+		return applyC4Styles(activeC4Nodes(), getC4Level() ?? 'context');
 	});
 
-	/** Derived C4 display edges — filtered to the visible set, lifted when focused. */
+	/** Derived C4 display edges — the active document's edges, filtered to visible nodes. */
 	const c4DisplayEdges = $derived.by(() => {
 		if (!isC4Mode()) return edges;
 		const visibleIds = new Set(c4DisplayNodes.map((n) => n.id));
-		return getActiveNodeDrillId()
-			? liftEdgesForLevel(activeC4Edges(), activeC4Nodes(), visibleIds)
-			: filterEdgesForVisibleNodes(activeC4Edges(), visibleIds);
+		return filterEdgesForVisibleNodes(activeC4Edges(), visibleIds);
 	});
 
 	// ─── Validation ──────────────────────────────────────────────────────────
@@ -301,13 +289,13 @@
 	}
 
 	/**
-	 * Tag nodes that can be drilled — a resolvable detailed-architecture link OR
-	 * composed-of children — so they show the drill affordance in both views.
+	 * Tag nodes that link to another document (a resolvable detailed-architecture)
+	 * so they show the drill affordance in both the editable and read-only views.
 	 */
 	function markDrillableNodes(list: Node[]): Node[] {
 		const resolves = (ref: string) => resolveC4Document(ref) !== undefined;
 		return list.map((n) => {
-			const drillable = isDrillable(n, list, resolves);
+			const drillable = isDrillable(n, resolves);
 			const existing = typeof n.class === 'string' ? n.class : '';
 			const classes = existing.split(' ').filter((c) => c && c !== 'c4-drillable');
 			if (drillable) classes.push('c4-drillable');
@@ -334,21 +322,7 @@
 		if (seq === c4NavSeq) canvas?.fitViewport?.();
 	}
 
-	/** After a trail change, load the active document (or fall back to the root model). */
-	function syncToActiveDocument() {
-		const ref = getActiveDocumentRef();
-		if (!ref) {
-			c4DocNodes = [];
-			c4DocEdges = [];
-			announceActive();
-			tick().then(() => canvas?.fitViewport?.());
-			return;
-		}
-		const target = resolveC4Document(ref);
-		if (target) projectDocIntoC4View(target.doc);
-	}
-
-	/** Enter the C4 view at the Context of the currently-loaded (editable) document. */
+	/** Enter the read-only navigation rooted at the currently-loaded (editable) document. */
 	function enterC4ForCurrentDoc() {
 		savedViewport = canvas?.saveViewport?.() ?? null;
 		const model = getModel();
@@ -370,67 +344,38 @@
 		});
 	}
 
-	/** The level control: enter at Context, jump up to a reached level, or exit. */
-	function handleC4Level(level: string | null) {
-		if (importing) return;
-		if (level === null) {
-			exitC4AndRestore();
-			return;
-		}
-		if (!isC4Mode()) {
-			enterC4ForCurrentDoc(); // start at Context — deeper levels are reached by drilling
-			return;
-		}
-		const idx = getC4Trail().findIndex((f) => f.level === level);
-		if (idx < 0) {
-			setC4NavNotice(`Drill into a node to reach the ${level} level.`);
-			return;
-		}
-		navigateUpTo(idx);
-		syncToActiveDocument();
-	}
-
-	/** Drill a node — into its linked document, or into its composed-of children. */
+	/** Drill a node into its linked document (details.detailed-architecture). */
 	function handleC4Drill(node: Node) {
 		if (importing || !isC4Mode()) return;
 		const ref = (node.data?.details as { 'detailed-architecture'?: string } | undefined)?.[
 			'detailed-architecture'
 		];
-		if (ref) {
-			const target = resolveC4Document(ref);
-			if (!target) {
-				setC4NavNotice('That node links to a document that isn’t loaded.');
-				return;
-			}
-			const nodeId = String(node.data?.calmId ?? node.id);
-			if (!documentHasNode(target.doc, nodeId)) {
-				console.warn(`[c4] linked document ${ref} has no node "${nodeId}" — identity continuity broken`);
-			}
-			const label = String(node.data?.label ?? nodeId);
-			const lvl = drillIntoDocument(ref, label, target.level);
-			if (lvl === null) {
-				setC4NavNotice(`“${label}” is already in the trail.`);
-				return;
-			}
-			setC4NavNotice(null);
-			c4SeriesHint = false;
-			projectDocIntoC4View(target.doc);
+		if (!ref) return; // not a link — nothing to drill
+		const target = resolveC4Document(ref);
+		if (!target) {
+			setC4NavNotice('That node links to a document that isn’t loaded in this session.');
 			return;
 		}
-		// No link — drill into composed-of children within the active document.
-		if (hasDrillableChildren(node.id, activeC4Nodes())) {
-			drillIntoNode(node.id, String(node.data?.label ?? node.id));
-			c4SeriesHint = false;
-			announceActive();
-			tick().then(() => canvas?.fitViewport?.());
+		const nodeId = String(node.data?.calmId ?? node.id);
+		if (!documentHasNode(target.doc, nodeId)) {
+			console.warn(`[c4] linked document ${ref} has no node "${nodeId}" — identity continuity broken`);
 		}
+		const label = String(node.data?.label ?? nodeId);
+		const lvl = drillIntoDocument(ref, label, target.level);
+		if (lvl === null) {
+			setC4NavNotice(`“${label}” is already in the trail.`);
+			return;
+		}
+		setC4NavNotice(null);
+		c4SeriesHint = false;
+		projectDocIntoC4View(target.doc);
 	}
 
-	/** Editable-canvas double-click: if the node is drillable, enter C4 and drill it. */
+	/** Editable-canvas double-click: if the node links out, enter navigation and follow it. */
 	function handleNodeDoubleClick(node: Node) {
 		if (importing) return;
 		const resolves = (r: string) => resolveC4Document(r) !== undefined;
-		if (!isDrillable(node, nodes, resolves)) return;
+		if (!isDrillable(node, resolves)) return;
 		enterC4ForCurrentDoc();
 		handleC4Drill(node);
 	}
@@ -454,8 +399,14 @@
 	}
 
 	function handleBreadcrumbNavigate(index: number) {
-		navigateUpTo(index);
-		syncToActiveDocument();
+		const frame = navigateUpTo(index);
+		// The root crumb is the editable document — returning to it exits navigation.
+		if (!frame || frame.ref === null) {
+			exitC4AndRestore();
+			return;
+		}
+		const target = resolveC4Document(frame.ref);
+		if (target) projectDocIntoC4View(target.doc);
 	}
 
 	/**
@@ -570,7 +521,6 @@
 	);
 
 	/** In C4 mode, which level buttons are reachable in the current trail (others disabled). */
-	const c4ReachableLevels = $derived(isC4Mode() ? getC4ReachableLevels() : null);
 
 	function handleSelectionChange(nodeId: string | null, edgeId: string | null) {
 		selectedNodeId = nodeId;
@@ -797,11 +747,15 @@
 		// Apply to canonical model
 		applyFromJson(parsed);
 
+		// Register this document in the session by its filename, so other open
+		// files whose nodes link to it (details.detailed-architecture) resolve.
+		if (_filename) registerC4Document(_filename, parsed);
+
 		// Auto-layout with no pinned nodes on fresh import
 		const positionMap = await layoutCalm(parsed, new Set(), 'DOWN');
 
-		// Project to Svelte Flow — mark nodes drillable (composed-of children; links
-		// resolve once a series is registered, which handleTemplateLoad does next).
+		// Project to Svelte Flow — mark nodes drillable (links that resolve to a
+		// registered document).
 		const projected = calmToFlow(parsed, positionMap);
 		nodes = markDrillableNodes(projected.nodes);
 		edges = projected.edges;
@@ -837,11 +791,18 @@
 		markClean(demo.name + '.calm.json', null);
 	}
 
+	/** Re-register the active document under its (current) filename after a save. */
+	function registerActiveDocument() {
+		const name = getFileName();
+		if (name) registerC4Document(name, getModel());
+	}
+
 	async function handleSave() {
 		try {
 			const json = finalizeCalmForWrite(getModelJson());
 			const handle = await saveFile(json, getFileHandle(), getFileName() ?? 'architecture.calm.json');
 			markClean(undefined, handle);
+			registerActiveDocument();
 		} catch (e) {
 			// User cancelled or save failed — remain dirty
 		}
@@ -866,6 +827,7 @@
 				// Blob download — we can mark clean since content was "saved" (downloaded)
 				markClean();
 			}
+			registerActiveDocument();
 		} catch (e) {
 			// User cancelled or save failed — remain dirty
 		}
@@ -880,7 +842,8 @@
 		resetHistory();
 		resetFileState();
 		clearValidation();
-		resetC4Navigation(); // don't leave a stale C4 series/trail on the empty canvas
+		resetC4Navigation(); // don't leave a stale C4 trail on the empty canvas
+		clearC4Documents(); // a new workspace starts with no registered documents
 		nodes = [];
 		edges = [];
 	}
@@ -1139,37 +1102,6 @@
 				return;
 			}
 
-			// C4 view shortcuts (1-4) — only when not editing text (Pitfall 6)
-			if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-				const tag = document.activeElement?.tagName;
-				if (
-					tag !== 'INPUT' &&
-					tag !== 'TEXTAREA' &&
-					!document.activeElement?.closest('[contenteditable]')
-				) {
-					if (e.key === '1') {
-						e.preventDefault();
-						handleC4Level(null);
-						return;
-					}
-					if (e.key === '2') {
-						e.preventDefault();
-						handleC4Level('context');
-						return;
-					}
-					if (e.key === '3') {
-						e.preventDefault();
-						handleC4Level('container');
-						return;
-					}
-					if (e.key === '4') {
-						e.preventDefault();
-						handleC4Level('component');
-						return;
-					}
-				}
-			}
-
 			const isMod = e.metaKey || e.ctrlKey;
 			if (!isMod) return;
 
@@ -1236,10 +1168,6 @@
 			ontemplates={() => (showTemplatePicker = true)}
 			filename={getFileName()}
 			isDirty={getIsDirty()}
-			c4Level={getC4Level()}
-			onc4levelchange={handleC4Level}
-			c4SeriesMode={isC4Mode()}
-			c4ReachableLevels={c4ReachableLevels}
 			showScalerTomlExport={showScalerTomlExport}
 			flows={flows}
 			activeFlowId={activeFlowId}

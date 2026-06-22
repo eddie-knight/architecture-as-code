@@ -7,11 +7,12 @@ import {
 	registerC4Document,
 	resolveC4Document,
 	documentHasNode,
+	listC4Documents,
 	hasC4Documents,
 	clearC4Documents,
 	C4_DEMO_ROOT_REF,
 } from '$lib/c4/c4Documents.svelte';
-import { isDrillable, getSubtree, isInteractiveKeyTarget } from '$lib/c4/c4Filter';
+import { isDrillable, isInteractiveKeyTarget } from '$lib/c4/c4Filter';
 import type { Node } from '@xyflow/svelte';
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 
@@ -56,41 +57,35 @@ describe('C4 document set', () => {
 		expect(documentHasNode(resolveC4Document('ref')!.doc, 'agent-layer')).toBe(true);
 		expect(documentHasNode(resolveC4Document('ref')!.doc, 'nope')).toBe(false);
 	});
+
+	it('listC4Documents returns registered docs (for the link picker)', () => {
+		const docOf = (id: string): CalmArchitecture => ({
+			nodes: [{ 'unique-id': id, 'node-type': 'system', name: id, description: '' }],
+			relationships: [],
+		});
+		registerC4Document('a.json', docOf('a'));
+		registerC4Document('b.json', docOf('b'));
+		expect(listC4Documents().map((d) => d.ref).sort()).toEqual(['a.json', 'b.json']);
+	});
 });
 
-describe('c4Filter — isDrillable (one affordance for both mechanisms)', () => {
+describe('c4Filter — isDrillable (a resolvable link only)', () => {
 	const node = (id: string, extra: Record<string, unknown> = {}): Node =>
 		({ id, data: { calmId: id, ...extra } }) as unknown as Node;
 
-	it('is drillable via a resolvable detailed-architecture link', () => {
+	it('is drillable when its detailed-architecture link resolves', () => {
 		const n = node('a', { details: { 'detailed-architecture': 'ref-x' } });
-		expect(isDrillable(n, [n], (r) => r === 'ref-x')).toBe(true);
-		expect(isDrillable(n, [n], () => false)).toBe(false); // unresolvable link → not drillable
+		expect(isDrillable(n, (r) => r === 'ref-x')).toBe(true);
+		expect(isDrillable(n, () => false)).toBe(false); // unresolvable link → not drillable
 	});
 
-	it('is drillable via composed-of children', () => {
-		const parent = node('p');
-		const child = { id: 'c', parentId: 'p', data: { calmId: 'c' } } as unknown as Node;
-		expect(isDrillable(parent, [parent, child], () => false)).toBe(true);
+	it('is NOT drillable via composed-of children — those are visual containment only', () => {
+		const parent = node('p'); // has children elsewhere, but no link
+		expect(isDrillable(parent, () => false)).toBe(false);
 	});
 
-	it('is not drillable with no link and no children', () => {
-		const leaf = node('leaf');
-		expect(isDrillable(leaf, [leaf], () => false)).toBe(false);
-	});
-});
-
-describe('c4Filter — getSubtree (focusing a node)', () => {
-	it('returns the node + all descendants, with the root detached', () => {
-		const nodes = [
-			{ id: 'root', parentId: 'outer', data: {} },
-			{ id: 'a', parentId: 'root', data: {} },
-			{ id: 'b', parentId: 'a', data: {} },
-			{ id: 'other', data: {} },
-		] as unknown as Node[];
-		const sub = getSubtree('root', nodes);
-		expect(sub.map((n) => n.id).sort()).toEqual(['a', 'b', 'root']);
-		expect(sub.find((n) => n.id === 'root')!.parentId).toBeUndefined(); // detached
+	it('is not drillable with no link', () => {
+		expect(isDrillable(node('leaf'), () => true)).toBe(false);
 	});
 });
 
