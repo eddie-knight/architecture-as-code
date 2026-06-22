@@ -3,7 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import { parseControlCatalog, parseCatalogMetadata, GemaraParseError } from './parse.js';
+import {
+  parseControlCatalog,
+  parseCatalogMetadata,
+  parseGuidanceCatalog,
+  GemaraParseError,
+} from './parse.js';
 import { maraControlsCatalog } from './__fixtures__/mara-controls.js';
 
 describe('parseControlCatalog', () => {
@@ -24,10 +29,12 @@ describe('parseControlCatalog', () => {
     });
   });
 
-  it('ignores unknown fields (threats, guidelines, mapping-references)', () => {
+  it('parses guideline refs and drops unmodeled catalog fields', () => {
     const cat = parseControlCatalog(maraControlsCatalog);
-    expect(cat.controls[0]).not.toHaveProperty('threats');
-    expect(cat.controls[0]).not.toHaveProperty('guidelines');
+    // guideline refs are now parsed (the cross-layer link)
+    expect(cat.controls[0]!.guidelines).toEqual([{ catalogId: 'aigf', entryIds: ['aigf-data-leakage'] }]);
+    // catalog-level mapping-references aren't surfaced in metadata
+    expect(cat.metadata).not.toHaveProperty('mapping-references');
   });
 
   it('parses a JSON string (the Paste fallback)', () => {
@@ -130,5 +137,59 @@ describe('parseCatalogMetadata', () => {
 
   it('throws when the input is not a recognisable catalog (no id or title)', () => {
     expect(() => parseCatalogMetadata({ foo: 'bar' })).toThrow(GemaraParseError);
+  });
+});
+
+describe('parseControlCatalog — cross-layer refs (real CCC MARefArch shape)', () => {
+  it('extracts a control’s guidelines + threats refs and assessment-requirements', () => {
+    const cat = parseControlCatalog({
+      metadata: { id: 'ccc.marefarc.cn', version: 'v2026.06-rc1' },
+      controls: [
+        {
+          id: 'CCC.MARefArc.CN01',
+          group: 'PREV',
+          objective: 'Sanitize, filter, and classify data ingested by the Knowledge Layer.',
+          guidelines: [{ 'reference-id': 'finos-air', entries: [{ 'reference-id': 'AIR-PREV-002' }] }],
+          threats: [
+            { 'reference-id': 'CCC.MARefArc.Threats', entries: [{ 'reference-id': 'CCC.MARefArc.TH06' }, { 'reference-id': 'CCC.MARefArc.TH01' }] },
+          ],
+          'assessment-requirements': [
+            { id: 'CCC.MARefArc.CN01.AR01', text: 'Data ingested MUST be scanned and filtered.', applicability: ['all'], state: 'Active' },
+          ],
+        },
+      ],
+    });
+    const c = cat.controls[0]!;
+    expect(c.id).toBe('CCC.MARefArc.CN01');
+    expect(c.guidelines).toEqual([{ catalogId: 'finos-air', entryIds: ['AIR-PREV-002'] }]);
+    expect(c.threats).toEqual([
+      { catalogId: 'CCC.MARefArc.Threats', entryIds: ['CCC.MARefArc.TH06', 'CCC.MARefArc.TH01'] },
+    ]);
+    expect(c.assessmentRequirements).toHaveLength(1);
+    expect(c.assessmentRequirements![0]!.id).toBe('CCC.MARefArc.CN01.AR01');
+  });
+});
+
+describe('parseGuidanceCatalog (real AIGF finos-air shape)', () => {
+  it('parses guidelines with id/title/group/objective', () => {
+    const cat = parseGuidanceCatalog({
+      title: 'AI Governance Framework',
+      metadata: { id: 'finos-air', version: '0.2.0' },
+      groups: [{ id: 'PREV', title: 'Preventive' }],
+      guidelines: [
+        { id: 'AIR-PREV-002', group: 'PREV', title: 'Data Filtering From External Knowledge Bases', objective: 'Sanitize and filter ingested data.' },
+      ],
+    });
+    expect(cat.metadata).toEqual({ id: 'finos-air', title: 'AI Governance Framework', version: '0.2.0' });
+    expect(cat.guidelines[0]).toEqual({
+      id: 'AIR-PREV-002',
+      group: 'PREV',
+      title: 'Data Filtering From External Knowledge Bases',
+      objective: 'Sanitize and filter ingested data.',
+    });
+  });
+
+  it('throws when there are no guidelines', () => {
+    expect(() => parseGuidanceCatalog({ metadata: { id: 'x' }, guidelines: [] })).toThrow(/no guidelines/);
   });
 });

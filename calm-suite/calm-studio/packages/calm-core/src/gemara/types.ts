@@ -55,7 +55,19 @@ export interface GemaraAssessmentRequirement {
 }
 
 /**
- * A single Gemara control entry within a control catalog.
+ * A reference from one Gemara entry to entries in another catalog, e.g. a
+ * control pointing at the guidelines it satisfies: `{ catalogId: 'finos-air',
+ * entryIds: ['AIR-PREV-002'] }`.
+ */
+export interface GemaraReference {
+  catalogId: string;
+  entryIds: string[];
+}
+
+/**
+ * A single Gemara control entry within a control catalog. `guidelines` and
+ * `threats` are the canonical cross-layer links (control → guideline it
+ * satisfies; control → threats it mitigates).
  */
 export interface GemaraControl {
   id: string;
@@ -63,6 +75,8 @@ export interface GemaraControl {
   description?: string;
   applicability?: string[];
   assessmentRequirements?: GemaraAssessmentRequirement[];
+  guidelines?: GemaraReference[];
+  threats?: GemaraReference[];
 }
 
 /**
