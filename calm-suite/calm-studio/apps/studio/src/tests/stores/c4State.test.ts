@@ -84,6 +84,26 @@ describe('c4State — drilling nodes within a document', () => {
 		expect(getActiveNodeDrillId()).toBe('comp-1');
 		expect(getC4Level()).toBe('component');
 	});
+	it('re-drilling the already-focused node is a no-op (no duplicate frame)', () => {
+		drillIntoNode('sys-1', 'System One');
+		drillIntoNode('sys-1', 'System One');
+		expect(getC4Trail()).toHaveLength(2); // root + one node frame, not two
+		expect(getActiveNodeDrillId()).toBe('sys-1');
+	});
+});
+
+describe('c4State — mixed document + node trail', () => {
+	it('navigateUpTo(0) returns to the root model from a doc→node trail', () => {
+		enterC4('Root', 'context');
+		drillIntoDocument('ref-a', 'A', 'container');
+		drillIntoNode('comp-1', 'C');
+		expect(getActiveDocumentRef()).toBe('ref-a');
+		expect(getActiveNodeDrillId()).toBe('comp-1');
+		navigateUpTo(0);
+		expect(getActiveDocumentRef()).toBeNull();
+		expect(getActiveNodeDrillId()).toBeNull();
+		expect(getC4Level()).toBe('context');
+	});
 });
 
 describe('c4State — navigateUpTo', () => {

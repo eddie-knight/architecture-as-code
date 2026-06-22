@@ -117,6 +117,9 @@ export function drillIntoDocument(ref: string, label: string, level?: C4Level): 
 
 /** Drill into a node's composed-of children within the current document. */
 export function drillIntoNode(nodeId: string, label: string): C4Level {
+	// A node is the boundary of its own subtree — re-drilling it is a no-op.
+	const top = trail[trail.length - 1];
+	if (top && top.kind === 'node' && top.nodeId === nodeId) return top.level;
 	const lvl = levelForDepth(trail.length);
 	trail = [...trail, { kind: 'node', nodeId, label, level: lvl }];
 	return lvl;
