@@ -166,3 +166,33 @@ describe('Toolbar — filename display', () => {
 		expect(dirtyDot).toBeTruthy();
 	});
 });
+
+describe('Toolbar — C4 series (linked-document) mode', () => {
+	const btn = (utils: { getByRole: (r: string, o: { name: string }) => HTMLElement }, name: string) =>
+		utils.getByRole('button', { name }) as HTMLButtonElement;
+
+	it('disables levels not reachable in the trail; keeps "All" (exit) enabled', () => {
+		const utils = render(Toolbar, {
+			props: makeToolbarProps({ c4Level: 'context', c4SeriesMode: true, c4ReachableLevels: ['context'] }),
+		});
+		expect(btn(utils, 'Context').disabled).toBe(false);
+		expect(btn(utils, 'Container').disabled).toBe(true);
+		expect(btn(utils, 'Component').disabled).toBe(true);
+		expect(btn(utils, 'All').disabled).toBe(false);
+	});
+
+	it('enables levels present in the trail + labels the group for doc navigation', () => {
+		const utils = render(Toolbar, {
+			props: makeToolbarProps({ c4Level: 'container', c4SeriesMode: true, c4ReachableLevels: ['context', 'container'] }),
+		});
+		expect(btn(utils, 'Container').disabled).toBe(false);
+		expect(btn(utils, 'Component').disabled).toBe(true);
+		expect(utils.getByRole('group', { name: /linked document navigation/i })).toBeTruthy();
+	});
+
+	it('leaves all levels enabled when not in series mode', () => {
+		const utils = render(Toolbar, { props: makeToolbarProps({ c4SeriesMode: false }) });
+		expect(btn(utils, 'Component').disabled).toBe(false);
+		expect(utils.getByRole('group', { name: /c4 view level/i })).toBeTruthy();
+	});
+});
