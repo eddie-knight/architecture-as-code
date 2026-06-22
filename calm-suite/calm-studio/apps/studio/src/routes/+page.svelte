@@ -307,6 +307,15 @@
 		});
 	}
 
+	/**
+	 * Resolve the document to display for a ref. If the link targets the file
+	 * currently open for editing, use the live model so the drill reflects unsaved
+	 * edits — the registered snapshot is only as fresh as the last load/save.
+	 */
+	function liveDocFor(ref: string, snapshot: CalmArchitecture): CalmArchitecture {
+		return ref === getFileName() ? getModel() : snapshot;
+	}
+
 	/** Load a linked document into the read-only C4 view (with a stale-write guard). */
 	async function projectDocIntoC4View(doc: CalmArchitecture) {
 		const seq = ++c4NavSeq;
@@ -368,7 +377,7 @@
 		}
 		setC4NavNotice(null);
 		c4SeriesHint = false;
-		projectDocIntoC4View(target.doc);
+		projectDocIntoC4View(liveDocFor(ref, target.doc));
 	}
 
 	/** Editable-canvas double-click: if the node links out, enter navigation and follow it. */
@@ -406,7 +415,7 @@
 			return;
 		}
 		const target = resolveC4Document(frame.ref);
-		if (target) projectDocIntoC4View(target.doc);
+		if (target) projectDocIntoC4View(liveDocFor(frame.ref, target.doc));
 	}
 
 	/**
@@ -1216,7 +1225,7 @@
 					<rect x="3" y="3" width="13" height="13" rx="2" />
 					<path d="M8 21h10a2 2 0 0 0 2-2V9" />
 				</svg>
-				<span class="pack-banner-message">Detailed views available — double-click a layer to drill in, or use Context / Container / Component.</span>
+				<span class="pack-banner-message">Detailed views available — double-click a layer node to drill into its linked document.</span>
 				<button
 					type="button"
 					class="pack-banner-dismiss"

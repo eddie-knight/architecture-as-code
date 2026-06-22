@@ -62,6 +62,12 @@ describe('c4State — drilling documents', () => {
 		expect(drillIntoDocument('b', 'B')).toBe('component');
 		expect(drillIntoDocument('c', 'C')).toBe('component');
 	});
+	it('a self-link (node linking to its own file) drills once, then is cycle-blocked', () => {
+		// root frame ref is null, so the first self-drill is not yet in the trail
+		expect(drillIntoDocument('A.json', 'A', 'container')).toBe('container');
+		expect(drillIntoDocument('A.json', 'A')).toBeNull(); // now blocked
+		expect(getC4Trail()).toHaveLength(2);
+	});
 });
 
 describe('c4State — navigateUpTo', () => {
