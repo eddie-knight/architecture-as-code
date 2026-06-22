@@ -128,7 +128,7 @@
 		oncanvaschange?: () => void;
 		/** When true, disables dragging, connecting, delete keys, and all mutation handlers. Used for C4 navigation mode. */
 		readonly?: boolean;
-		/** Called when a node is double-clicked in readonly mode. Used for C4 drill-down navigation. */
+		/** Called when a node is double-clicked (either mode). Used for C4 drill navigation. */
 		ondblclicknode?: (node: Node) => void;
 	} = $props();
 
@@ -566,9 +566,9 @@
 		onedgecontextmenu={handleEdgeContextMenu}
 		onselectionchange={handleSelectionChange}
 		onnodedblclick={(e) => {
-			if (readonly && ondblclicknode) {
-				ondblclicknode(e.node);
-			}
+			// Fire in both modes: read-only drills the C4 view; editable enters
+			// navigation from a linked node. The handler decides what's drillable.
+			ondblclicknode?.(e.node);
 		}}
 	>
 		<Background variant={BackgroundVariant.Dots} gap={20} size={1} />
