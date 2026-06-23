@@ -23,6 +23,7 @@ import { downloadDataUrl } from '$lib/io/fileSystem';
 import { detectPacksFromArch, buildSidecarData, sidecarNameFor } from '$lib/io/sidecar';
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 import { buildScalerToml } from '$lib/io/scalerToml';
+import { writeDocumentName } from '$lib/io/documentName';
 
 const IMAGE_WIDTH = 1920;
 const IMAGE_HEIGHT = 1080;
@@ -40,10 +41,13 @@ export const CALM_SCHEMA_URL = 'https://calm.finos.org/release/1.2/meta/calm.jso
  * - Strips Studio-internal `_template` scratch metadata (must never persist).
  * - Injects the canonical CALM 1.2 `$schema` when absent, so written files are
  *   self-describing and version-pinned; an existing `$schema` is left untouched.
+ * - When `documentName` is supplied, persists it under `metadata.name` so the
+ *   document title survives content-only round trips (paste / templates / Hub),
+ *   not just the OS filename. Pass `undefined` to leave metadata untouched.
  *
  * Pure string→string; returns the input unchanged if the JSON is malformed.
  */
-export function finalizeCalmForWrite(json: string): string {
+export function finalizeCalmForWrite(json: string, documentName?: string | null): string {
 	try {
 		const parsed = JSON.parse(json) as CalmArchitecture & { _template?: unknown; $schema?: string };
 		if ('_template' in parsed) {
@@ -51,6 +55,11 @@ export function finalizeCalmForWrite(json: string): string {
 		}
 		if (!parsed['$schema']) {
 			parsed['$schema'] = CALM_SCHEMA_URL;
+		}
+		if (documentName !== undefined) {
+			const meta = writeDocumentName(parsed.metadata, documentName);
+			if (meta === undefined) delete (parsed as { metadata?: unknown }).metadata;
+			else (parsed as { metadata?: unknown }).metadata = meta;
 		}
 		return JSON.stringify(parsed, null, 2);
 	} catch {

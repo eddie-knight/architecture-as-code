@@ -74,6 +74,7 @@
 	import { registerFileOpenHandler } from '$lib/desktop/fileOpen';
 	import { readTextFile } from '@tauri-apps/plugin-fs';
 	import { exportAsCalm, exportAsSvg, exportAsPng, exportAsCalmscript, exportAsScalerToml, finalizeCalmForWrite } from '$lib/io/export';
+	import { readDocumentName } from '$lib/io/documentName';
 	import type { CalmArchitecture, CalmRelationship } from '@calmstudio/calm-core';
 	import { GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 	import { detectPacksFromArch } from '$lib/io/sidecar';
@@ -519,11 +520,7 @@
 			c4SeriesHint = true; // invite the user to drill in
 		}
 		nodes = markDrillableNodes(nodes); // affordance for linked + composed-of nodes
-
-		// Template load doesn't bind to a file — clear any prior binding so it shows
-		// "Unsaved Document" and Save prompts for a new name. (markClean() left a
-		// stale filename + handle behind, which could overwrite the previous file.)
-		resetFileState();
+		// File binding (clean slate / restore metadata.name) is handled in importCalmFile.
 	}
 
 	function handlePalettePlace(type: string) {
@@ -787,6 +784,16 @@
 		// Apply to canonical model
 		applyFromJson(parsed);
 
+		// File binding. Callers with a real filename (open / demo / hub) set name +
+		// handle themselves afterwards. For nameless loads (paste / template), start
+		// from a clean slate and restore any persisted document name from metadata,
+		// so the title survives content-only round trips, not just file opens.
+		if (!_filename) {
+			resetFileState();
+			const docName = readDocumentName(parsed);
+			if (docName) markClean(docName);
+		}
+
 		// Register this document in the session by its filename, so other open
 		// files whose nodes link to it (details.detailed-architecture) resolve.
 		if (_filename) registerC4Document(_filename, parsed);
@@ -850,7 +857,7 @@
 
 	async function handleSave() {
 		try {
-			const json = finalizeCalmForWrite(getModelJson());
+			const json = finalizeCalmForWrite(getModelJson(), getFileName());
 			const handle = await saveFile(json, getFileHandle(), getFileName() ?? 'architecture.calm.json');
 			markClean(nameFromSaveResult(handle) ?? getFileName() ?? undefined, handle);
 			registerActiveDocument();
@@ -861,7 +868,7 @@
 
 	async function handleSaveAs() {
 		try {
-			const json = finalizeCalmForWrite(getModelJson());
+			const json = finalizeCalmForWrite(getModelJson(), getFileName());
 			const handle = await saveFileAs(json, getFileName() ?? 'architecture.calm.json');
 			// saveFileAs returns a Tauri path, a browser FSA handle, or null (Blob/cancel).
 			if (handle === null) {
