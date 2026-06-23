@@ -16,6 +16,7 @@
  */
 
 import type { CalmArchitecture } from '@calmstudio/calm-core';
+import { readDocumentName, writeDocumentName } from '$lib/io/documentName';
 
 // ─── Template metadata type ───────────────────────────────────────────────────
 
@@ -62,8 +63,15 @@ export function loadTemplate(id: string): CalmArchitecture {
 		throw new Error(`[TemplateRegistry] No template registered with id: ${id}`);
 	}
 	// Spread then delete — returns clean CalmArchitecture without _template
-	const { _template: _stripped, ...arch } = t;
-	return arch as CalmArchitecture;
+	const { _template: stripped, ...rest } = t;
+	const arch = rest as CalmArchitecture;
+	// Stamp the template's display name as the document name (unless the template
+	// JSON already carries one), so a loaded template spawns in titled rather than
+	// "Unsaved Document". importCalmFile reads this back via metadata.name.
+	if (!readDocumentName(arch)) {
+		arch.metadata = writeDocumentName(arch.metadata, stripped.name) as CalmArchitecture['metadata'];
+	}
+	return arch;
 }
 
 /**
