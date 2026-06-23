@@ -29,6 +29,7 @@
 		ontemplates,
 		filename = null,
 		isDirty = false,
+		onrename,
 		showScalerTomlExport = false,
 		flows = [],
 		activeFlowId = null,
@@ -48,6 +49,8 @@
 		ontemplates?: () => void;
 		filename?: string | null;
 		isDirty?: boolean;
+		/** Called when the user edits the document name in the title field. */
+		onrename?: (name: string) => void;
 		/** When true, shows the Scaler.toml export option (hidden when no OpenGRIS nodes). */
 		showScalerTomlExport?: boolean;
 		/** List of flows from the architecture, shown in dropdown when non-empty. */
@@ -126,7 +129,21 @@
 
 	<!-- Center: Filename + dirty indicator + flow selector -->
 	<div class="toolbar-center">
-		<span class="filename" class:no-file={!filename}>{filename ?? 'Unsaved Document'}</span>
+		<input
+			class="filename"
+			class:no-file={!filename}
+			value={filename ?? ''}
+			placeholder="Unsaved Document"
+			size={Math.max((filename ?? 'Unsaved Document').length, 12)}
+			aria-label="Document name"
+			title="Click to rename — used as the filename when you save"
+			spellcheck="false"
+			onchange={(e) => onrename?.(e.currentTarget.value)}
+			onkeydown={(e) => {
+				if (e.key === 'Enter') e.currentTarget.blur();
+				else if (e.key === 'Escape') { e.currentTarget.value = filename ?? ''; e.currentTarget.blur(); }
+			}}
+		/>
 		{#if isDirty}
 			<span
 				class="dirty-dot"
@@ -392,10 +409,25 @@
 		font-size: 12px;
 		font-family: var(--font-sans);
 		color: var(--color-text-primary);
-		max-width: 300px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		max-width: 320px;
+		min-width: 90px;
+		background: transparent;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		padding: 2px 6px;
+		text-align: center;
+		cursor: text;
+	}
+	.filename:hover {
+		border-color: var(--color-border, #e2e8f0);
+	}
+	.filename:focus {
+		outline: none;
+		border-color: var(--color-accent, #6366f1);
+		background: var(--color-surface, #fff);
+	}
+	.filename::placeholder {
+		color: var(--color-text-secondary);
 	}
 
 	.filename.no-file {
@@ -404,6 +436,13 @@
 
 	:global(.dark) .filename {
 		color: #e2e8f0;
+	}
+	:global(.dark) .filename:hover {
+		border-color: #334155;
+	}
+	:global(.dark) .filename:focus {
+		background: #0f1320;
+		border-color: #6366f1;
 	}
 
 	:global(.dark) .filename.no-file {

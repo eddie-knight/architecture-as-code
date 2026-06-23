@@ -61,7 +61,8 @@
 		getIsDirty,
 		markDirty,
 		markClean,
-		resetFileState
+		resetFileState,
+		setFileName
 	} from '$lib/io/fileState.svelte';
 	import { isTauri } from '$lib/desktop/isTauri';
 	import { updateWindowTitle } from '$lib/desktop/titleBar';
@@ -1210,6 +1211,7 @@
 			onloaddemo={handleLoadDemo}
 			ontemplates={() => (showTemplatePicker = true)}
 			filename={getFileName()}
+			onrename={(name) => setFileName(name)}
 			isDirty={getIsDirty()}
 			showScalerTomlExport={showScalerTomlExport}
 			flows={flows}

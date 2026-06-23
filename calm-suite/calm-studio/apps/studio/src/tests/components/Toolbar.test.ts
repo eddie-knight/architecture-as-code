@@ -134,16 +134,25 @@ describe('Toolbar — Scaler.toml export button', () => {
 });
 
 describe('Toolbar — filename display', () => {
-	it('shows "Unsaved Document" when no filename is provided', () => {
-		const { getByText } = render(Toolbar, { props: makeToolbarProps() });
-		expect(getByText('Unsaved Document')).toBeTruthy();
+	it('shows "Unsaved Document" placeholder when no filename is provided', () => {
+		const { getByPlaceholderText } = render(Toolbar, { props: makeToolbarProps() });
+		expect(getByPlaceholderText('Unsaved Document')).toBeTruthy();
 	});
 
-	it('shows filename when filename prop is provided', () => {
-		const { getByText } = render(Toolbar, {
+	it('shows filename as the editable title value when provided', () => {
+		const { getByDisplayValue } = render(Toolbar, {
 			props: makeToolbarProps({ filename: 'my-architecture.calm.json' }),
 		});
-		expect(getByText('my-architecture.calm.json')).toBeTruthy();
+		expect(getByDisplayValue('my-architecture.calm.json')).toBeTruthy();
+	});
+
+	it('editing the title fires onrename with the new name', async () => {
+		const onrename = vi.fn();
+		const { getByRole } = render(Toolbar, { props: makeToolbarProps({ onrename }) });
+		const input = getByRole('textbox', { name: /document name/i });
+		await fireEvent.input(input, { target: { value: 'renamed-arch' } });
+		await fireEvent.change(input);
+		expect(onrename).toHaveBeenCalledWith('renamed-arch');
 	});
 
 	it('shows dirty indicator when isDirty=true', () => {
