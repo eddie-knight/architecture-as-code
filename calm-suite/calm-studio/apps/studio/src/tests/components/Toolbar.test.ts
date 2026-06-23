@@ -79,19 +79,19 @@ describe('Toolbar — button callbacks', () => {
 		expect(onopen).toHaveBeenCalledOnce();
 	});
 
-	it('calls onsave from the "with layout" item in the Save / Export menu', async () => {
+	it('calls onsave from the Save item in the Save / Export menu', async () => {
 		const onsave = vi.fn();
 		const { getByRole, getByText } = render(Toolbar, { props: makeToolbarProps({ onsave }) });
 		await fireEvent.click(getByRole('button', { name: /save or export diagram/i }));
-		await fireEvent.click(getByText('CALM JSON — with layout'));
+		await fireEvent.click(getByText('Save'));
 		expect(onsave).toHaveBeenCalledOnce();
 	});
 
-	it('calls onsaveas from the "Save As" item in the menu', async () => {
+	it('calls onsaveas from the "Save as..." item in the menu', async () => {
 		const onsaveas = vi.fn();
 		const { getByRole, getByText } = render(Toolbar, { props: makeToolbarProps({ onsaveas }) });
 		await fireEvent.click(getByRole('button', { name: /save or export diagram/i }));
-		await fireEvent.click(getByText(/Save As/));
+		await fireEvent.click(getByText('Save as...'));
 		expect(onsaveas).toHaveBeenCalledOnce();
 	});
 

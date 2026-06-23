@@ -287,14 +287,14 @@
 
 			{#if showExportMenu}
 				<div class="export-menu" role="menu" aria-label="Save and export options">
-					<div class="export-menu-label">Save (keeps your layout)</div>
+					<div class="export-menu-label">JSON w/ CALM Suite Layout</div>
 					<button
 						type="button"
 						class="export-menu-item"
 						role="menuitem"
 						onclick={() => handleExportOption(onsave)}
 					>
-						<span>CALM JSON — with layout</span>
+						<span>Save</span>
 						<span class="menu-shortcut">⌘S</span>
 					</button>
 					<button
@@ -303,7 +303,7 @@
 						role="menuitem"
 						onclick={() => handleExportOption(onsaveas)}
 					>
-						<span>Save As… (new file)</span>
+						<span>Save as...</span>
 						<span class="menu-shortcut">⇧⌘S</span>
 					</button>
 					<div class="export-menu-divider" role="separator"></div>
