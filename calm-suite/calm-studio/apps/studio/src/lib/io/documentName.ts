@@ -15,24 +15,14 @@
  */
 
 import type { CalmArchitecture } from '@calmstudio/calm-core';
+import { getMetadataValue, setMetadataValue } from './calmMetadata';
 
 const NAME_KEY = 'name';
 
-function hasNameKey(entry: unknown): entry is Record<string, unknown> {
-	return !!entry && typeof entry === 'object' && NAME_KEY in (entry as object);
-}
-
 /** Read the persisted document name from CALM metadata (object or array form). */
 export function readDocumentName(arch: Pick<CalmArchitecture, 'metadata'>): string | null {
-	const meta = arch.metadata as unknown;
-	const entries = Array.isArray(meta) ? meta : meta ? [meta] : [];
-	for (const entry of entries) {
-		if (hasNameKey(entry)) {
-			const value = entry[NAME_KEY];
-			if (typeof value === 'string' && value.trim()) return value.trim();
-		}
-	}
-	return null;
+	const value = getMetadataValue(arch.metadata, NAME_KEY);
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 /**
@@ -41,14 +31,5 @@ export function readDocumentName(arch: Pick<CalmArchitecture, 'metadata'>): stri
  * `undefined` when the result would be empty (so the caller can drop the key).
  */
 export function writeDocumentName(meta: unknown, name: string | null): unknown {
-	const value = name?.trim() ? name.trim() : null;
-	if (Array.isArray(meta)) {
-		const rest = meta.filter((e) => !hasNameKey(e));
-		if (!value) return rest.length ? rest : undefined;
-		return [{ [NAME_KEY]: value }, ...rest];
-	}
-	const obj: Record<string, unknown> = meta && typeof meta === 'object' ? { ...(meta as object) } : {};
-	if (value) obj[NAME_KEY] = value;
-	else delete obj[NAME_KEY];
-	return Object.keys(obj).length ? obj : undefined;
+	return setMetadataValue(meta, NAME_KEY, name?.trim() ? name.trim() : null);
 }

@@ -24,6 +24,7 @@ import { detectPacksFromArch, buildSidecarData, sidecarNameFor } from '$lib/io/s
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 import { buildScalerToml } from '$lib/io/scalerToml';
 import { writeDocumentName } from '$lib/io/documentName';
+import { writeLayout, type DiagramLayout } from '$lib/io/diagramLayout';
 
 const IMAGE_WIDTH = 1920;
 const IMAGE_HEIGHT = 1080;
@@ -43,11 +44,20 @@ export const CALM_SCHEMA_URL = 'https://calm.finos.org/release/1.2/meta/calm.jso
  *   self-describing and version-pinned; an existing `$schema` is left untouched.
  * - When `documentName` is supplied, persists it under `metadata.name` so the
  *   document title survives content-only round trips (paste / templates / Hub),
- *   not just the OS filename. Pass `undefined` to leave metadata untouched.
+ *   not just the OS filename. Pass `undefined` to leave the name untouched.
+ * - When `layout` is supplied, persists the node-position map under
+ *   `metadata.calmstudio-layout` so the user's arrangement is restored on load.
+ *   Pass `undefined` to leave it untouched.
  *
- * Pure string→string; returns the input unchanged if the JSON is malformed.
+ * Both annotations live in `metadata` (the canonical free-form slot) and are
+ * ignored by non-Studio CALM consumers. Pure string→string; returns the input
+ * unchanged if the JSON is malformed.
  */
-export function finalizeCalmForWrite(json: string, documentName?: string | null): string {
+export function finalizeCalmForWrite(
+	json: string,
+	documentName?: string | null,
+	layout?: DiagramLayout,
+): string {
 	try {
 		const parsed = JSON.parse(json) as CalmArchitecture & { _template?: unknown; $schema?: string };
 		if ('_template' in parsed) {
@@ -56,8 +66,10 @@ export function finalizeCalmForWrite(json: string, documentName?: string | null)
 		if (!parsed['$schema']) {
 			parsed['$schema'] = CALM_SCHEMA_URL;
 		}
-		if (documentName !== undefined) {
-			const meta = writeDocumentName(parsed.metadata, documentName);
+		if (documentName !== undefined || layout !== undefined) {
+			let meta: unknown = parsed.metadata;
+			if (documentName !== undefined) meta = writeDocumentName(meta, documentName);
+			if (layout !== undefined) meta = writeLayout(meta, layout);
 			if (meta === undefined) delete (parsed as { metadata?: unknown }).metadata;
 			else (parsed as { metadata?: unknown }).metadata = meta;
 		}

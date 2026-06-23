@@ -75,6 +75,7 @@
 	import { readTextFile } from '@tauri-apps/plugin-fs';
 	import { exportAsCalm, exportAsSvg, exportAsPng, exportAsCalmscript, exportAsScalerToml, finalizeCalmForWrite } from '$lib/io/export';
 	import { readDocumentName } from '$lib/io/documentName';
+	import { readLayout, type DiagramLayout } from '$lib/io/diagramLayout';
 	import type { CalmArchitecture, CalmRelationship } from '@calmstudio/calm-core';
 	import { GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 	import { detectPacksFromArch } from '$lib/io/sidecar';
@@ -798,8 +799,15 @@
 		// files whose nodes link to it (details.detailed-architecture) resolve.
 		if (_filename) registerC4Document(_filename, parsed);
 
-		// Auto-layout with no pinned nodes on fresh import
+		// Auto-layout with no pinned nodes on fresh import, then restore any saved
+		// arrangement (metadata.calmstudio-layout) over the top — so a doc the user
+		// arranged in Studio reopens as they left it, while nodes without a saved
+		// position (e.g. authored elsewhere) keep their auto-layout placement.
 		const positionMap = await layoutCalm(parsed, new Set(), 'DOWN');
+		for (const [id, pos] of Object.entries(readLayout(parsed))) {
+			const existing = positionMap.get(id);
+			positionMap.set(id, existing ? { ...existing, x: pos.x, y: pos.y } : { x: pos.x, y: pos.y });
+		}
 
 		// Project to Svelte Flow — mark nodes drillable (links that resolve to a
 		// registered document).
@@ -838,6 +846,18 @@
 		markClean(demo.name + '.calm.json', null);
 	}
 
+	/** Current canvas arrangement as a node-id → {x,y} map, persisted on save. */
+	function layoutFromCanvas(): DiagramLayout {
+		const layout: DiagramLayout = {};
+		for (const n of nodes) {
+			layout[String(n.data?.calmId ?? n.id)] = {
+				x: Math.round(n.position.x),
+				y: Math.round(n.position.y),
+			};
+		}
+		return layout;
+	}
+
 	/** Re-register the active document under its (current) filename after a save. */
 	function registerActiveDocument() {
 		const name = getFileName();
@@ -857,7 +877,7 @@
 
 	async function handleSave() {
 		try {
-			const json = finalizeCalmForWrite(getModelJson(), getFileName());
+			const json = finalizeCalmForWrite(getModelJson(), getFileName(), layoutFromCanvas());
 			const handle = await saveFile(json, getFileHandle(), getFileName() ?? 'architecture.calm.json');
 			markClean(nameFromSaveResult(handle) ?? getFileName() ?? undefined, handle);
 			registerActiveDocument();
@@ -868,7 +888,7 @@
 
 	async function handleSaveAs() {
 		try {
-			const json = finalizeCalmForWrite(getModelJson(), getFileName());
+			const json = finalizeCalmForWrite(getModelJson(), getFileName(), layoutFromCanvas());
 			const handle = await saveFileAs(json, getFileName() ?? 'architecture.calm.json');
 			// saveFileAs returns a Tauri path, a browser FSA handle, or null (Blob/cancel).
 			if (handle === null) {
