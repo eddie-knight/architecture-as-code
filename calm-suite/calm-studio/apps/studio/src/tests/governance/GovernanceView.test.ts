@@ -119,6 +119,24 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(other.queryByText('ccc.objstor.cn')).toBeNull();
 	});
 
+	it('Apply governance on the system node attaches AIGF guidance, not just CCC', async () => {
+		applyFromJson({
+			nodes: [
+				{ 'unique-id': 'mas', 'node-type': 'system', name: 'Multi-Agent System', description: '' },
+				{ 'unique-id': 'agent-layer', 'node-type': 'system', name: 'Agent Layer', description: '' },
+			],
+			relationships: [
+				{ 'unique-id': 'r', 'relationship-type': { 'composed-of': { container: 'mas', nodes: ['agent-layer'] } } },
+			],
+		});
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(controlBody), { status: 200 })));
+		// The nothing-selected view governs the top-level system node.
+		const utils = render(GovernanceView, { props: { elementId: 'mas', nodeType: 'system', onmutate: vi.fn() } });
+		await fireEvent.click(await utils.findByRole('button', { name: /apply governance/i }));
+		// AIGF guidance must now appear (the bug: only CCC attached, "No guidance" stuck).
+		expect(await utils.findByText('FINOS AI Governance Framework')).toBeTruthy();
+	});
+
 	it('a catalog on the containing system is inherited by its nodes, tagged "system"', async () => {
 		applyFromJson(platformArch());
 		// A control catalog attached to the top-level system.
