@@ -38,9 +38,9 @@ describe('Toolbar — core buttons rendered', () => {
 		expect(getByRole('button', { name: /open.*CALM JSON/i })).toBeTruthy();
 	});
 
-	it('renders Save button with accessible name (a11y)', () => {
+	it('renders the Save / Export dropdown with accessible name (a11y)', () => {
 		const { getByRole } = render(Toolbar, { props: makeToolbarProps() });
-		expect(getByRole('button', { name: /save diagram/i })).toBeTruthy();
+		expect(getByRole('button', { name: /save or export diagram/i })).toBeTruthy();
 	});
 
 	it('renders Validate button with accessible name (a11y)', () => {
@@ -79,11 +79,20 @@ describe('Toolbar — button callbacks', () => {
 		expect(onopen).toHaveBeenCalledOnce();
 	});
 
-	it('calls onsave when Save button is clicked', async () => {
+	it('calls onsave from the "with layout" item in the Save / Export menu', async () => {
 		const onsave = vi.fn();
-		const { getByRole } = render(Toolbar, { props: makeToolbarProps({ onsave }) });
-		await fireEvent.click(getByRole('button', { name: /save diagram/i }));
+		const { getByRole, getByText } = render(Toolbar, { props: makeToolbarProps({ onsave }) });
+		await fireEvent.click(getByRole('button', { name: /save or export diagram/i }));
+		await fireEvent.click(getByText('CALM JSON — with layout'));
 		expect(onsave).toHaveBeenCalledOnce();
+	});
+
+	it('calls onsaveas from the "Save As" item in the menu', async () => {
+		const onsaveas = vi.fn();
+		const { getByRole, getByText } = render(Toolbar, { props: makeToolbarProps({ onsaveas }) });
+		await fireEvent.click(getByRole('button', { name: /save or export diagram/i }));
+		await fireEvent.click(getByText(/Save As/));
+		expect(onsaveas).toHaveBeenCalledOnce();
 	});
 
 	it('calls onvalidate when Validate button is clicked', async () => {

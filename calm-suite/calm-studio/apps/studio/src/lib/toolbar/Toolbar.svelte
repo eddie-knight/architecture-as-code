@@ -248,22 +248,6 @@
 			<span class="btn-label">Open</span>
 		</button>
 
-		<!-- Save -->
-		<button
-			type="button"
-			class="toolbar-btn"
-			onclick={onsave}
-			aria-label="Save diagram (Cmd+S)"
-			title="Save (Cmd+S)"
-		>
-			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-				<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-				<polyline points="17 21 17 13 7 13 7 21" />
-				<polyline points="7 3 7 8 15 8" />
-			</svg>
-			<span class="btn-label">Save</span>
-		</button>
-
 		<!-- Validate -->
 		<button
 			type="button"
@@ -285,31 +269,52 @@
 				type="button"
 				class="toolbar-btn export-toggle"
 				onclick={(e) => { e.stopPropagation(); toggleExportMenu(); }}
-				aria-label="Export diagram"
+				aria-label="Save or export diagram"
 				aria-expanded={showExportMenu}
 				aria-haspopup="menu"
-				title="Export"
+				title="Save / Export"
 			>
 				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-					<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-					<polyline points="7 10 12 15 17 10" />
-					<line x1="12" y1="15" x2="12" y2="3" />
+					<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+					<polyline points="17 21 17 13 7 13 7 21" />
+					<polyline points="7 3 7 8 15 8" />
 				</svg>
-				<span class="btn-label">Export</span>
+				<span class="btn-label">Save / Export</span>
 				<svg class="chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
 					<polyline points="6 9 12 15 18 9" />
 				</svg>
 			</button>
 
 			{#if showExportMenu}
-				<div class="export-menu" role="menu" aria-label="Export options">
+				<div class="export-menu" role="menu" aria-label="Save and export options">
+					<div class="export-menu-label">Save (keeps your layout)</div>
+					<button
+						type="button"
+						class="export-menu-item"
+						role="menuitem"
+						onclick={() => handleExportOption(onsave)}
+					>
+						<span>CALM JSON — with layout</span>
+						<span class="menu-shortcut">⌘S</span>
+					</button>
+					<button
+						type="button"
+						class="export-menu-item"
+						role="menuitem"
+						onclick={() => handleExportOption(onsaveas)}
+					>
+						<span>Save As… (new file)</span>
+						<span class="menu-shortcut">⇧⌘S</span>
+					</button>
+					<div class="export-menu-divider" role="separator"></div>
+					<div class="export-menu-label">Export a copy (portable)</div>
 					<button
 						type="button"
 						class="export-menu-item"
 						role="menuitem"
 						onclick={() => handleExportOption(onexportcalm)}
 					>
-						CALM JSON (.calm.json)
+						CALM JSON — no layout (.calm.json)
 					</button>
 					<button
 						type="button"
@@ -608,7 +613,7 @@
 		border: 1px solid var(--color-border);
 		border-radius: 8px;
 		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-		min-width: 180px;
+		min-width: 232px;
 		padding: 4px;
 		z-index: 200;
 	}
@@ -620,7 +625,10 @@
 	}
 
 	.export-menu-item {
-		display: block;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
 		width: 100%;
 		padding: 7px 10px;
 		border: none;
@@ -644,6 +652,32 @@
 
 	:global(.dark) .export-menu-item:hover {
 		background: #1e293b;
+	}
+
+	.menu-shortcut {
+		font-size: 11px;
+		color: var(--color-text-tertiary, #94a3b8);
+		font-variant-numeric: tabular-nums;
+		flex-shrink: 0;
+	}
+
+	.export-menu-label {
+		padding: 6px 10px 2px;
+		font-size: 10px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--color-text-tertiary, #94a3b8);
+	}
+
+	.export-menu-divider {
+		height: 1px;
+		margin: 4px 6px;
+		background: var(--color-border, #e2e8f0);
+	}
+
+	:global(.dark) .export-menu-divider {
+		background: #334155;
 	}
 
 	/* ─── Flow selector ─────────────────────────────────────── */
