@@ -160,9 +160,27 @@
 		onmutate?.();
 	}
 
-	/** Remove a catalog reference entirely (from every scope it applies to). */
+	/**
+	 * Remove a catalog reference from the ONE scope this panel represents — not
+	 * every scope it covers. Removing a binding that's inherited from a wider
+	 * system (so it governs other nodes too) asks first, since it isn't undoable.
+	 */
 	function removeCatalog(link: GemaraLink) {
-		for (const scope of [...link.appliesTo]) removeDecoratorFromElement(link.uniqueId, scope);
+		const chain = elementScopeChain(getModel(), elementId);
+		const scope =
+			(canScopeToNode && link.appliesTo.includes(elementId) ? elementId : '') ||
+			link.appliesTo.find((id) => chain.includes(id)) ||
+			(link.appliesTo.includes(GEMARA_ARCHITECTURE_SCOPE) ? GEMARA_ARCHITECTURE_SCOPE : link.appliesTo[0]);
+		if (!scope) return;
+		// Inherited binding (lives on a containing system / arch) → removing it affects other nodes.
+		if (
+			canScopeToNode &&
+			scope !== elementId &&
+			!confirm('This reference is inherited from the wider system and governs other nodes too. Remove it for the whole system?')
+		) {
+			return;
+		}
+		removeDecoratorFromElement(link.uniqueId, scope);
 		onmutate?.();
 	}
 
@@ -252,7 +270,7 @@
 			No guidance attached yet. Use <strong>Add Reference</strong>, or start with the FINOS
 			bundle — AIGF guidance + the CCC controls that satisfy it, joined automatically.
 		</p>
-		<button class="apply" onclick={applyDefaultGovernance}>Apply governance (AIGF + CCC MARefArch)</button>
+		<button class="apply" onclick={applyDefaultGovernance} disabled={!onmutate}>Apply governance (AIGF + CCC MARefArch)</button>
 	{:else}
 		<!-- One collapsible group per guidance catalog (the folding unit). -->
 		{#each view.guidanceCatalogs as cat (cat.id)}
@@ -291,7 +309,7 @@
 											{#each g.controls as gc (gc.catalogId + gc.control.id)}
 												{@const attested = isControlAttestedOnNode(elementId, gc.control.id)}
 												<div class="ctrl" class:attested>
-													<label class="ctrl-check">
+													<label class="ctrl-check" title="Marks {gc.control.id} implemented on the selected node ({elementId})">
 														<input
 															type="checkbox"
 															checked={attested}
@@ -619,8 +637,12 @@
 		color: #fff;
 		cursor: pointer;
 	}
-	.apply:hover {
+	.apply:hover:not(:disabled) {
 		filter: brightness(1.05);
+	}
+	.apply:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.hint {
 		font-size: 12px;

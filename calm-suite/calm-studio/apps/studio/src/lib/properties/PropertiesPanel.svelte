@@ -18,7 +18,7 @@
 	import EdgeProperties from './EdgeProperties.svelte';
 	import GemaraSections from './GemaraSections.svelte';
 	import GovernanceView from '$lib/governance/GovernanceView.svelte';
-	import { rootSystemNodeId } from '$lib/governance/scope';
+	import { rootSystemNodeId, topLevelSystemNodeIds } from '$lib/governance/scope';
 	import { getModel } from '$lib/stores/calmModel.svelte';
 	import { isAINode, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 
@@ -86,10 +86,19 @@
 	const showGovernanceTab = $derived(activeNode !== null);
 
 	/** With nothing selected, governance lives on the document's top-level system node. */
-	const archSystemId = $derived(hasSelection ? null : rootSystemNodeId(getModel()));
+	const topSystems = $derived(hasSelection ? [] : topLevelSystemNodeIds(getModel()));
+	/** When a doc has multiple peer systems, the user picks which one to govern. */
+	let pickedSystemId = $state<string | null>(null);
+	const archSystemId = $derived.by(() => {
+		if (hasSelection) return null;
+		if (pickedSystemId && topSystems.includes(pickedSystemId)) return pickedSystemId;
+		return rootSystemNodeId(getModel());
+	});
 	const archSystemNode = $derived(
 		archSystemId ? (getModel().nodes ?? []).find((n) => n['unique-id'] === archSystemId) : null,
 	);
+	const nameOf = (id: string) =>
+		String((getModel().nodes ?? []).find((n) => n['unique-id'] === id)?.name ?? id);
 
 	// Tell the host which tab is active (Governance needs a wider panel than Properties).
 	$effect(() => {
@@ -173,6 +182,16 @@
 						? 'Whole-system governance, inherited by every node it contains'
 						: 'Bindings that apply to the whole document'}
 				</span>
+				{#if topSystems.length > 1}
+					<label class="system-pick">
+						<span>This document has {topSystems.length} top-level systems — governing:</span>
+						<select bind:value={pickedSystemId}>
+							{#each topSystems as id}
+								<option value={id}>{nameOf(id)}</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
 			</div>
 			{#if archSystemId}
 				<GovernanceView
@@ -343,5 +362,29 @@
 	.arch-subtitle {
 		font-size: 11px;
 		color: var(--color-text-tertiary, #94a3b8);
+	}
+
+	.system-pick {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		margin-top: 6px;
+	}
+	.system-pick span {
+		font-size: 11px;
+		color: var(--color-text-secondary, #64748b);
+	}
+	.system-pick select {
+		font-size: 12px;
+		padding: 4px 6px;
+		border: 1px solid var(--color-border, #e2e8f0);
+		border-radius: 5px;
+		background: var(--color-surface, #fff);
+		color: var(--color-text-primary, #1e293b);
+	}
+	:global(.dark) .system-pick select {
+		background: #0f1320;
+		border-color: #334155;
+		color: #e2e8f0;
 	}
 </style>

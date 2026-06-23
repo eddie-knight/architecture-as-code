@@ -153,4 +153,46 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(await leaf.findByText('ccc.platform.cn')).toBeTruthy();
 		expect(leaf.getByText('system')).toBeTruthy();
 	});
+
+	it('removing a catalog from a leaf panel does NOT delete it from the wider system', async () => {
+		applyFromJson(platformArch());
+		// Same catalog bound at BOTH the system and the leaf.
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'requirements',
+				kind: 'catalog',
+				catalogRef: { namespace: 'finos-ccc', catalogId: 'ccc.shared.cn', version: 'v1' },
+				appliesTo: ['platform', 'obj-store'],
+			}),
+		);
+		const onNode = render(GovernanceView, { props: { elementId: 'obj-store', nodeType: 'ai:vector-store', onmutate: vi.fn() } });
+		await fireEvent.click(await onNode.findByRole('button', { name: /remove control catalog ccc\.shared\.cn/i }));
+		onNode.unmount();
+
+		// The system binding survives → a sibling still inherits it.
+		const sib = render(GovernanceView, { props: { elementId: 'gateway', nodeType: 'service', onmutate: vi.fn() } });
+		expect(await sib.findByText('ccc.shared.cn')).toBeTruthy();
+	});
+
+	it('removing an inherited (system-scoped) catalog from a leaf asks first', async () => {
+		applyFromJson(platformArch());
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'requirements',
+				kind: 'catalog',
+				catalogRef: { namespace: 'finos-ccc', catalogId: 'ccc.platform.cn', version: 'v1' },
+				appliesTo: ['platform'],
+			}),
+		);
+		const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false); // user cancels
+		const leaf = render(GovernanceView, { props: { elementId: 'gateway', nodeType: 'service', onmutate: vi.fn() } });
+		await fireEvent.click(await leaf.findByRole('button', { name: /remove control catalog ccc\.platform\.cn/i }));
+		expect(confirmSpy).toHaveBeenCalled();
+		leaf.unmount();
+
+		// Cancelled → still inherited by another node.
+		const sib = render(GovernanceView, { props: { elementId: 'obj-store', nodeType: 'ai:vector-store', onmutate: vi.fn() } });
+		expect(await sib.findByText('ccc.platform.cn')).toBeTruthy();
+		confirmSpy.mockRestore();
+	});
 });

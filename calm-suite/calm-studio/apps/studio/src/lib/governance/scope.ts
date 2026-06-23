@@ -51,10 +51,20 @@ export function elementScopeChain(arch: CalmArchitecture, elementId: string): st
 	return chain;
 }
 
+/** Every top-level (uncontained) `system` node — for the multi-system picker. */
+export function topLevelSystemNodeIds(arch: CalmArchitecture): string[] {
+	const parents = containmentParents(arch);
+	return (arch.nodes ?? [])
+		.filter((n) => !parents.has(n['unique-id']) && n['node-type'] === 'system')
+		.map((n) => n['unique-id']);
+}
+
 /**
  * The document's top-level **system** node (its subject), for whole-system
  * bindings — the first uncontained `system` node, else the first uncontained
- * node, else null (an empty document).
+ * node, else null (an empty document). NB: when a document has multiple peer
+ * top-level systems this returns the first; callers that need to disambiguate
+ * should use {@link topLevelSystemNodeIds}.
  */
 export function rootSystemNodeId(arch: CalmArchitecture): string | null {
 	const parents = containmentParents(arch);

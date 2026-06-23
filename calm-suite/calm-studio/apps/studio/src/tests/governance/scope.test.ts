@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import { rootSystemNodeId, elementScopeChain } from '$lib/governance/scope';
+import { rootSystemNodeId, elementScopeChain, topLevelSystemNodeIds } from '$lib/governance/scope';
 import type { CalmArchitecture } from '@calmstudio/calm-core';
 
 const arch: CalmArchitecture = {
@@ -40,5 +40,17 @@ describe('governance scope', () => {
 
 	it('returns null for an empty document', () => {
 		expect(rootSystemNodeId({ nodes: [], relationships: [] })).toBeNull();
+	});
+
+	it('with multiple peer top-level systems: rootSystemNodeId is the first; topLevelSystemNodeIds lists all', () => {
+		const peers: CalmArchitecture = {
+			nodes: [
+				{ 'unique-id': 'client', 'node-type': 'system', name: 'Client', description: '' },
+				{ 'unique-id': 'backend', 'node-type': 'system', name: 'Backend', description: '' },
+			],
+			relationships: [],
+		};
+		expect(rootSystemNodeId(peers)).toBe('client'); // documented first-wins
+		expect(topLevelSystemNodeIds(peers)).toEqual(['client', 'backend']); // both, for the picker
 	});
 });
