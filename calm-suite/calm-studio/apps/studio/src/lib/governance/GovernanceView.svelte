@@ -44,10 +44,13 @@
 		elementId,
 		nodeType,
 		onmutate,
+		onBeforeEdit,
 	}: {
 		elementId: string;
 		nodeType: string | null;
 		onmutate?: () => void;
+		/** Pushes an undo snapshot — called before each governance mutation. */
+		onBeforeEdit?: () => void;
 	} = $props();
 
 	let view = $state<GovernanceView | null>(null);
@@ -124,6 +127,7 @@
 	});
 
 	function applyDefaultGovernance() {
+		onBeforeEdit?.();
 		// Whole-system bundle → attach to the top-level system node (a real element).
 		const target = systemNodeId ?? elementId ?? GEMARA_ARCHITECTURE_SCOPE;
 		upsertDecorator(
@@ -151,6 +155,7 @@
 	}
 
 	function handleAttached(decorators: CalmDecorator[]) {
+		onBeforeEdit?.();
 		const existing = getModel().decorators ?? [];
 		for (const d of decorators) {
 			const prior = existing.find((e) => e['unique-id'] === d['unique-id']);
@@ -180,6 +185,7 @@
 		) {
 			return;
 		}
+		onBeforeEdit?.();
 		removeDecoratorFromElement(link.uniqueId, scope);
 		onmutate?.();
 	}
@@ -199,6 +205,7 @@
 	}
 
 	function toggleAttest(gc: GovernanceControl, guidelineId: string) {
+		onBeforeEdit?.();
 		const id = gc.control.id;
 		if (isControlAttestedOnNode(elementId, id)) {
 			unattestControlOnNode(elementId, id);

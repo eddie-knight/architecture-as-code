@@ -169,6 +169,7 @@
 					elementId={activeNode ? String(activeNode.data?.calmId ?? activeNode.id) : ''}
 					nodeType={activeNode ? String(activeNode.data?.calmType ?? '') : null}
 					onmutate={readonly ? undefined : onmutate}
+					onBeforeEdit={readonly ? undefined : onBeforeFirstEdit}
 				/>
 			{/if}
 		</div>
@@ -198,6 +199,7 @@
 					elementId={archSystemId}
 					nodeType={archSystemNode?.['node-type'] ?? null}
 					onmutate={readonly ? undefined : onmutate}
+					onBeforeEdit={readonly ? undefined : onBeforeFirstEdit}
 				/>
 			{:else}
 				<GemaraSections elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />

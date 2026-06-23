@@ -925,6 +925,7 @@
 			undo: () => {
 				const snapshot = undo();
 				if (snapshot) {
+					applyFromJson(snapshot.model); // restore decorators/controls the flow doesn't hold
 					nodes = snapshot.nodes;
 					edges = snapshot.edges;
 				}
@@ -932,6 +933,7 @@
 			redo: () => {
 				const snapshot = redo();
 				if (snapshot) {
+					applyFromJson(snapshot.model);
 					nodes = snapshot.nodes;
 					edges = snapshot.edges;
 				}
