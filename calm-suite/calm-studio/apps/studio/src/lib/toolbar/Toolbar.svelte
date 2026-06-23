@@ -126,16 +126,16 @@
 
 	<!-- Center: Filename + dirty indicator + flow selector -->
 	<div class="toolbar-center">
-		{#if filename}
-			<span class="filename">{filename}</span>
-			{#if isDirty}
-				<span class="dirty-dot" aria-label="Unsaved changes" title="Unsaved changes">&#8226;</span>
-			{/if}
-		{:else}
-			<span class="filename no-file">Untitled</span>
-			{#if isDirty}
-				<span class="dirty-dot" aria-label="Unsaved changes" title="Unsaved changes">&#8226;</span>
-			{/if}
+		<span class="filename" class:no-file={!filename}>{filename ?? 'Unsaved Document'}</span>
+		{#if isDirty}
+			<span
+				class="dirty-dot"
+				role="img"
+				aria-label="Changes have been made since last save"
+				title="Changes have been made since last save"
+			>
+				<svg width="9" height="9" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor" /></svg>
+			</span>
 		{/if}
 
 		<!-- Flow selector: shown only when architecture has flows -->
@@ -411,10 +411,12 @@
 	}
 
 	.dirty-dot {
-		font-size: 16px;
+		display: inline-flex;
+		align-items: center;
 		line-height: 1;
 		color: #f59e0b;
 		flex-shrink: 0;
+		cursor: default;
 	}
 
 	:global(.dark) .dirty-dot {

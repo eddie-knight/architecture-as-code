@@ -134,9 +134,9 @@ describe('Toolbar — Scaler.toml export button', () => {
 });
 
 describe('Toolbar — filename display', () => {
-	it('shows "Untitled" when no filename is provided', () => {
+	it('shows "Unsaved Document" when no filename is provided', () => {
 		const { getByText } = render(Toolbar, { props: makeToolbarProps() });
-		expect(getByText('Untitled')).toBeTruthy();
+		expect(getByText('Unsaved Document')).toBeTruthy();
 	});
 
 	it('shows filename when filename prop is provided', () => {
@@ -150,8 +150,8 @@ describe('Toolbar — filename display', () => {
 		const { container } = render(Toolbar, {
 			props: makeToolbarProps({ isDirty: true }),
 		});
-		// dirty-dot has aria-label "Unsaved changes"
-		const dirtyDot = container.querySelector('[aria-label="Unsaved changes"]');
+		// dirty indicator has aria-label describing the unsaved state
+		const dirtyDot = container.querySelector('[aria-label="Changes have been made since last save"]');
 		expect(dirtyDot).toBeTruthy();
 	});
 });

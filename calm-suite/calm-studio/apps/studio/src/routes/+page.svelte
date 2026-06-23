@@ -519,8 +519,10 @@
 		}
 		nodes = markDrillableNodes(nodes); // affordance for linked + composed-of nodes
 
-		// Template load doesn't bind to a file — mark clean but without filename
-		markClean();
+		// Template load doesn't bind to a file — clear any prior binding so it shows
+		// "Unsaved Document" and Save prompts for a new name. (markClean() left a
+		// stale filename + handle behind, which could overwrite the previous file.)
+		resetFileState();
 	}
 
 	function handlePalettePlace(type: string) {
