@@ -29,6 +29,7 @@
 	} from '@calmstudio/calm-core';
 	import GemaraCatalogPicker from '$lib/properties/GemaraCatalogPicker.svelte';
 	import { loadGovernance } from './loadGovernance';
+	import { rootSystemNodeId, elementScopeChain } from './scope';
 	import type { GovernanceControl, GovernanceView } from './governanceModel';
 
 	/** Default CCC control catalog applied alongside AIGF guidance (the MARefArch). */
@@ -56,29 +57,36 @@
 	let expandedCatalogs = $state<Set<string>>(new Set());
 	let reqToken = 0;
 
-	/** Whether this view is for a node (so "this node" scope is offered) vs arch. */
-	const canScopeToNode = $derived(elementId !== GEMARA_ARCHITECTURE_SCOPE);
+	/** The document's top-level system node — the target for whole-system bindings. */
+	const systemNodeId = $derived(rootSystemNodeId(getModel()));
+	/** True when viewing a specific node (so "this node" scope differs from the system). */
+	const canScopeToNode = $derived(
+		elementId !== GEMARA_ARCHITECTURE_SCOPE && elementId !== '' && elementId !== systemNodeId,
+	);
 	/** Scope a newly-added reference applies to. Defaults to the node in view. */
-	let addScope = $state<'node' | 'arch'>('node');
-	const pickerElementId = $derived(addScope === 'arch' || !canScopeToNode ? GEMARA_ARCHITECTURE_SCOPE : elementId);
+	let addScope = $state<'node' | 'system'>('node');
+	const pickerElementId = $derived(
+		addScope === 'system' || !canScopeToNode ? (systemNodeId ?? elementId) : elementId,
+	);
 
 	/** A reference's scope, for the panel label. */
-	function scopeOf(link: GemaraLink): 'architecture' | 'this node' | 'arch + node' {
-		const onArch = link.appliesTo.includes(GEMARA_ARCHITECTURE_SCOPE);
-		const onNode = canScopeToNode && link.appliesTo.includes(elementId);
-		if (onArch && onNode) return 'arch + node';
-		return onArch ? 'architecture' : 'this node';
+	function scopeOf(link: GemaraLink): 'this node' | 'system' | 'architecture' {
+		if (canScopeToNode && link.appliesTo.includes(elementId)) return 'this node';
+		if (link.appliesTo.includes(GEMARA_ARCHITECTURE_SCOPE)) return 'architecture';
+		return 'system';
 	}
 
-	// Which catalog references are attached (this node's, plus inherited arch-wide).
+	// References governing this element: its own + inherited from containing systems.
 	const attachedLinks = $derived.by<GemaraLink[]>(() => {
-		const decorators = getModel().decorators;
+		const arch = getModel();
 		const ids =
-			elementId === GEMARA_ARCHITECTURE_SCOPE ? [GEMARA_ARCHITECTURE_SCOPE] : [elementId, GEMARA_ARCHITECTURE_SCOPE];
+			elementId === GEMARA_ARCHITECTURE_SCOPE
+				? [GEMARA_ARCHITECTURE_SCOPE]
+				: [...elementScopeChain(arch, elementId), GEMARA_ARCHITECTURE_SCOPE];
 		const seen = new Set<string>();
 		const out: GemaraLink[] = [];
 		for (const id of ids) {
-			for (const l of gemaraLinksForElement(decorators, id)) {
+			for (const l of gemaraLinksForElement(arch.decorators, id)) {
 				if (!seen.has(l.uniqueId)) {
 					seen.add(l.uniqueId);
 					out.push(l);
@@ -116,12 +124,14 @@
 	});
 
 	function applyDefaultGovernance() {
+		// Whole-system bundle → attach to the top-level system node (a real element).
+		const target = systemNodeId ?? elementId ?? GEMARA_ARCHITECTURE_SCOPE;
 		upsertDecorator(
 			buildGemaraDecorator({
 				artifact: 'guidance',
 				kind: 'catalog',
 				catalogRef: aigfGuidanceProvider.catalogRef,
-				appliesTo: [GEMARA_ARCHITECTURE_SCOPE],
+				appliesTo: [target],
 			}),
 		);
 		upsertDecorator(
@@ -129,7 +139,7 @@
 				artifact: 'requirements',
 				kind: 'catalog',
 				catalogRef: DEFAULT_CONTROL_CATALOG,
-				appliesTo: [GEMARA_ARCHITECTURE_SCOPE],
+				appliesTo: [target],
 			}),
 		);
 		onmutate?.();
@@ -202,7 +212,7 @@
 						<div class="scope-toggle" role="group" aria-label="Apply reference to">
 							<span class="scope-cap">Apply to</span>
 							<button class:on={addScope === 'node'} onclick={() => (addScope = 'node')}>This node</button>
-							<button class:on={addScope === 'arch'} onclick={() => (addScope = 'arch')}>Architecture</button>
+							<button class:on={addScope === 'system'} onclick={() => (addScope = 'system')}>Whole system</button>
 						</div>
 					{/if}
 					<button role="menuitem" onclick={() => chooseAdd('guidance')}>Guidance catalog <span>e.g. AIGF, NIST 800-53</span></button>

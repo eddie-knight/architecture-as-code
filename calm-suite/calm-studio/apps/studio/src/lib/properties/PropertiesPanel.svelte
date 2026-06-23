@@ -18,6 +18,8 @@
 	import EdgeProperties from './EdgeProperties.svelte';
 	import GemaraSections from './GemaraSections.svelte';
 	import GovernanceView from '$lib/governance/GovernanceView.svelte';
+	import { rootSystemNodeId } from '$lib/governance/scope';
+	import { getModel } from '$lib/stores/calmModel.svelte';
 	import { isAINode, GEMARA_ARCHITECTURE_SCOPE } from '@calmstudio/calm-core';
 
 	let {
@@ -82,6 +84,12 @@
 
 	/** Show Governance tab when a node is selected (not for edges). */
 	const showGovernanceTab = $derived(activeNode !== null);
+
+	/** With nothing selected, governance lives on the document's top-level system node. */
+	const archSystemId = $derived(hasSelection ? null : rootSystemNodeId(getModel()));
+	const archSystemNode = $derived(
+		archSystemId ? (getModel().nodes ?? []).find((n) => n['unique-id'] === archSystemId) : null,
+	);
 
 	// Tell the host which tab is active (Governance needs a wider panel than Properties).
 	$effect(() => {
@@ -156,13 +164,25 @@
 			{/if}
 		</div>
 	{:else}
-		<!-- Architecture-level properties (nothing selected) -->
+		<!-- Architecture-level properties (nothing selected) — governance lives on the system node -->
 		<div class="panel-content" class:readonly={readonly} aria-label="Architecture properties">
 			<div class="arch-header">
-				<span class="arch-title">Architecture</span>
-				<span class="arch-subtitle">Bindings that apply to the whole document</span>
+				<span class="arch-title">{archSystemNode?.name ?? 'Architecture'}</span>
+				<span class="arch-subtitle">
+					{archSystemId
+						? 'Whole-system governance, inherited by every node it contains'
+						: 'Bindings that apply to the whole document'}
+				</span>
 			</div>
-			<GemaraSections elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />
+			{#if archSystemId}
+				<GovernanceView
+					elementId={archSystemId}
+					nodeType={archSystemNode?.['node-type'] ?? null}
+					onmutate={readonly ? undefined : onmutate}
+				/>
+			{:else}
+				<GemaraSections elementId={GEMARA_ARCHITECTURE_SCOPE} onmutate={readonly ? undefined : onmutate} />
+			{/if}
 		</div>
 	{/if}
 </aside>

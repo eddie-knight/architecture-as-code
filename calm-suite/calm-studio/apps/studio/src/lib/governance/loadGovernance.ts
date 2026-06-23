@@ -17,6 +17,7 @@ import {
 } from '@calmstudio/calm-core';
 import { getModel } from '$lib/stores/calmModel.svelte';
 import { loadControlCatalogFull } from '$lib/stores/gemaraCatalogs';
+import { elementScopeChain } from './scope';
 import {
 	buildGovernanceView,
 	type ControlCatalogInput,
@@ -24,11 +25,18 @@ import {
 	type GovernanceView,
 } from './governanceModel';
 
-/** Links applying to the element, plus those incorporated at architecture scope. */
+/**
+ * Links governing the element: its own bindings, plus those it inherits from the
+ * systems that contain it (the containment chain), plus any legacy `@architecture`
+ * bindings.
+ */
 function effectiveLinks(elementId: string): GemaraLink[] {
-	const decorators = getModel().decorators;
+	const arch = getModel();
+	const decorators = arch.decorators;
 	const ids =
-		elementId === GEMARA_ARCHITECTURE_SCOPE ? [elementId] : [elementId, GEMARA_ARCHITECTURE_SCOPE];
+		elementId === GEMARA_ARCHITECTURE_SCOPE
+			? [GEMARA_ARCHITECTURE_SCOPE]
+			: [...elementScopeChain(arch, elementId), GEMARA_ARCHITECTURE_SCOPE];
 	const seen = new Set<string>();
 	const out: GemaraLink[] = [];
 	for (const id of ids) {

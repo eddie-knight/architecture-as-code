@@ -84,15 +84,21 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(await utils.findByRole('button', { name: /apply governance/i })).toBeTruthy();
 	});
 
+	// A platform system containing two leaf nodes — the realistic shape for scoping.
+	const platformArch = () => ({
+		nodes: [
+			{ 'unique-id': 'platform', 'node-type': 'system', name: 'Platform', description: '' },
+			{ 'unique-id': 'obj-store', 'node-type': 'ai:vector-store', name: 'Object Store', description: 'x' },
+			{ 'unique-id': 'gateway', 'node-type': 'service', name: 'Gateway', description: 'y' },
+		],
+		relationships: [
+			{ 'unique-id': 'plat-contains', 'relationship-type': { 'composed-of': { container: 'platform', nodes: ['obj-store', 'gateway'] } } },
+		],
+	});
+
 	it('a node-scoped control catalog appears only on its node, tagged "this node"', async () => {
-		applyFromJson({
-			nodes: [
-				{ 'unique-id': 'obj-store', 'node-type': 'ai:vector-store', name: 'Object Store', description: 'x' },
-				{ 'unique-id': 'gateway', 'node-type': 'service', name: 'Gateway', description: 'y' },
-			],
-			relationships: [],
-		});
-		// CCC.ObjStor.CN attached to the object-store node only.
+		applyFromJson(platformArch());
+		// CCC.ObjStor.CN attached to the object-store leaf node only.
 		upsertDecorator(
 			buildGemaraDecorator({
 				artifact: 'requirements',
@@ -107,9 +113,26 @@ describe('GovernanceView (connected AIGF↔CCC)', () => {
 		expect(onNode.getByText('this node')).toBeTruthy(); // scope tag
 		onNode.unmount();
 
-		// A different node does NOT inherit the node-scoped catalog.
+		// A sibling node does NOT inherit the node-scoped catalog.
 		const other = render(GovernanceView, { props: { elementId: 'gateway', nodeType: 'service', onmutate: vi.fn() } });
 		await new Promise((r) => setTimeout(r, 0));
 		expect(other.queryByText('ccc.objstor.cn')).toBeNull();
+	});
+
+	it('a catalog on the containing system is inherited by its nodes, tagged "system"', async () => {
+		applyFromJson(platformArch());
+		// A control catalog attached to the top-level system.
+		upsertDecorator(
+			buildGemaraDecorator({
+				artifact: 'requirements',
+				kind: 'catalog',
+				catalogRef: { namespace: 'finos-ccc', catalogId: 'ccc.platform.cn', version: 'v1' },
+				appliesTo: ['platform'],
+			}),
+		);
+		// A leaf node inherits it (and the tag reads "system", not "this node").
+		const leaf = render(GovernanceView, { props: { elementId: 'gateway', nodeType: 'service', onmutate: vi.fn() } });
+		expect(await leaf.findByText('ccc.platform.cn')).toBeTruthy();
+		expect(leaf.getByText('system')).toBeTruthy();
 	});
 });
