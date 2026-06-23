@@ -89,11 +89,18 @@ export function finalizeCalmForWrite(
  * a second download is triggered for the companion .calmstudio.json sidecar file.
  * Diagrams with only core CALM types do NOT get a sidecar.
  *
+ * NB: this is the "hand a clean CALM file to another tool" path, so it
+ * deliberately does NOT persist Studio's metadata annotations (document name,
+ * diagram layout) — `finalizeCalmForWrite` is called WITHOUT them. Save / Save As
+ * are the "preserve my work" path and pass both. Do not "fix" this by adding them
+ * here without intending Studio annotations to travel in consumer-facing exports.
+ *
  * @param json      Pretty-printed JSON string from getModelJson()
  * @param filename  Output filename (default: architecture.calm.json)
  */
 export function exportAsCalm(json: string, filename = 'architecture.calm.json'): void {
-	// Apply the shared finalize pass (strip _template, inject $schema).
+	// Apply the shared finalize pass (strip _template, inject $schema) — name/layout
+	// intentionally omitted (see the note above).
 	const cleanJson = finalizeCalmForWrite(json);
 
 	const blob = new Blob([cleanJson], { type: 'application/json' });
