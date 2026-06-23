@@ -134,7 +134,7 @@
 			class:no-file={!filename}
 			value={filename ?? ''}
 			placeholder="Unsaved Document"
-			size={Math.max((filename ?? 'Unsaved Document').length, 12)}
+			size={Math.max((filename ?? 'Unsaved Document').length + 3, 16)}
 			aria-label="Document name"
 			title="Click to rename — used as the filename when you save"
 			spellcheck="false"
@@ -409,8 +409,11 @@
 		font-size: 12px;
 		font-family: var(--font-sans);
 		color: var(--color-text-primary);
+		/* Auto-fit the field to its text where supported (Chrome/Edge); the `size`
+		   attribute is the cross-browser fallback. min-width fits the placeholder. */
+		field-sizing: content;
 		max-width: 320px;
-		min-width: 90px;
+		min-width: 132px;
 		background: transparent;
 		border: 1px solid transparent;
 		border-radius: 4px;
