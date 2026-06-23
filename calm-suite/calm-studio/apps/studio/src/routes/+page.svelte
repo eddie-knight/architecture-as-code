@@ -836,11 +836,22 @@
 		if (name) registerC4Document(name, getModel());
 	}
 
+	/**
+	 * The display filename from a save result — Tauri path string, browser FSA
+	 * handle, or null (Blob download / cancel). Used to update the title bar so a
+	 * first Save of a fresh document shows the chosen name (not "Unsaved Document").
+	 */
+	function nameFromSaveResult(handle: FileSystemFileHandle | string | null): string | undefined {
+		if (typeof handle === 'string') return handle.split(/[\\/]/).pop() ?? undefined;
+		if (handle) return handle.name ?? undefined;
+		return undefined;
+	}
+
 	async function handleSave() {
 		try {
 			const json = finalizeCalmForWrite(getModelJson());
 			const handle = await saveFile(json, getFileHandle(), getFileName() ?? 'architecture.calm.json');
-			markClean(undefined, handle);
+			markClean(nameFromSaveResult(handle) ?? getFileName() ?? undefined, handle);
 			registerActiveDocument();
 		} catch (e) {
 			// User cancelled or save failed — remain dirty
@@ -851,20 +862,11 @@
 		try {
 			const json = finalizeCalmForWrite(getModelJson());
 			const handle = await saveFileAs(json, getFileName() ?? 'architecture.calm.json');
-			// saveFileAs returns:
-			// - string path (Tauri desktop)
-			// - FileSystemFileHandle (browser FSA)
-			// - null (Blob download fallback or user cancel)
-			if (typeof handle === 'string') {
-				// Tauri desktop: extract filename from path
-				const name = handle.split(/[\\/]/).pop() ?? getFileName() ?? undefined;
-				markClean(name, handle);
-			} else if (handle) {
-				// Browser FSA: use handle.name
-				markClean(handle.name ?? getFileName() ?? undefined, handle);
+			// saveFileAs returns a Tauri path, a browser FSA handle, or null (Blob/cancel).
+			if (handle === null) {
+				markClean(); // Blob download — content "saved", no bound file
 			} else {
-				// Blob download — we can mark clean since content was "saved" (downloaded)
-				markClean();
+				markClean(nameFromSaveResult(handle) ?? getFileName() ?? undefined, handle);
 			}
 			registerActiveDocument();
 		} catch (e) {
