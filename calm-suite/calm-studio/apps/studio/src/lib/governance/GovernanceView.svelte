@@ -205,8 +205,8 @@
 							<button class:on={addScope === 'arch'} onclick={() => (addScope = 'arch')}>Architecture</button>
 						</div>
 					{/if}
-					<button role="menuitem" onclick={() => chooseAdd('guidance')}>Guidance catalog <span>AIGF, NIST 800-53…</span></button>
-					<button role="menuitem" onclick={() => chooseAdd('requirements')}>Control catalog <span>CCC, CCC.ObjStor.CN…</span></button>
+					<button role="menuitem" onclick={() => chooseAdd('guidance')}>Guidance catalog <span>e.g. AIGF, NIST 800-53</span></button>
+					<button role="menuitem" onclick={() => chooseAdd('requirements')}>Control catalog <span>e.g. CCC, CCC.ObjStor.CN</span></button>
 				</div>
 			{/if}
 		</div>
@@ -377,7 +377,9 @@
 		z-index: 20;
 		display: flex;
 		flex-direction: column;
-		min-width: 210px;
+		/* Size to content so nothing wraps to one word per line. */
+		width: max-content;
+		max-width: 320px;
 		background: var(--color-surface, #fff);
 		border: 1px solid var(--color-border, #e2e8f0);
 		border-radius: 7px;
@@ -393,12 +395,13 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 1px;
-		padding: 7px 10px;
+		padding: 7px 12px;
 		font-size: 12px;
 		font-weight: 600;
 		background: none;
 		border: none;
 		text-align: left;
+		white-space: nowrap;
 		cursor: pointer;
 		color: var(--color-text-primary, #1e293b);
 	}
@@ -420,8 +423,9 @@
 	.scope-toggle {
 		display: flex;
 		align-items: center;
+		flex-wrap: nowrap;
 		gap: 4px;
-		padding: 6px 8px;
+		padding: 7px 12px;
 		border-bottom: 1px solid var(--color-border, #e2e8f0);
 	}
 	:global(.dark) .scope-toggle {
@@ -431,12 +435,16 @@
 		font-size: 10px;
 		color: var(--color-text-tertiary, #94a3b8);
 		margin-right: 2px;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
 	.scope-toggle button {
 		flex-direction: row;
+		flex-shrink: 0;
 		padding: 2px 8px;
 		font-size: 11px;
 		font-weight: 600;
+		white-space: nowrap;
 		border: 1px solid var(--color-border, #e2e8f0);
 		border-radius: 5px;
 		color: var(--color-text-secondary, #64748b);
