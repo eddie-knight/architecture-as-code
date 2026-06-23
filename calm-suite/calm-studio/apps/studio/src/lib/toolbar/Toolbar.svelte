@@ -307,14 +307,14 @@
 						<span class="menu-shortcut">⇧⌘S</span>
 					</button>
 					<div class="export-menu-divider" role="separator"></div>
-					<div class="export-menu-label">Export a copy (portable)</div>
+					<div class="export-menu-label">Export without Layout</div>
 					<button
 						type="button"
 						class="export-menu-item"
 						role="menuitem"
 						onclick={() => handleExportOption(onexportcalm)}
 					>
-						CALM JSON — no layout (.calm.json)
+						.calm.json
 					</button>
 					<button
 						type="button"
@@ -322,7 +322,7 @@
 						role="menuitem"
 						onclick={() => handleExportOption(onexportcalmscript)}
 					>
-						calmscript (.calmscript)
+						.calmscript
 					</button>
 					<button
 						type="button"
@@ -330,7 +330,7 @@
 						role="menuitem"
 						onclick={() => handleExportOption(onexportsvg)}
 					>
-						SVG (.svg)
+						.svg
 					</button>
 					<button
 						type="button"
@@ -338,7 +338,7 @@
 						role="menuitem"
 						onclick={() => handleExportOption(onexportpng)}
 					>
-						PNG (.png)
+						.png
 					</button>
 					{#if showScalerTomlExport}
 						<button
@@ -347,7 +347,7 @@
 							role="menuitem"
 							onclick={() => handleExportOption(onexportscalertoml!)}
 						>
-							Scaler.toml (OpenGRIS)
+							Scaler.toml
 						</button>
 					{/if}
 				</div>

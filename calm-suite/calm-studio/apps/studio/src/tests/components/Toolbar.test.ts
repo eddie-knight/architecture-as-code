@@ -119,7 +119,7 @@ describe('Toolbar — Scaler.toml export button', () => {
 		});
 		// Open export menu first
 		await fireEvent.click(getByRole('button', { name: /export diagram/i }));
-		expect(queryByText('Scaler.toml (OpenGRIS)')).toBeNull();
+		expect(queryByText('Scaler.toml')).toBeNull();
 	});
 
 	it('renders Scaler.toml export button when showScalerTomlExport is true', async () => {
@@ -128,7 +128,7 @@ describe('Toolbar — Scaler.toml export button', () => {
 		});
 		// Open export menu first
 		await fireEvent.click(getByRole('button', { name: /export diagram/i }));
-		expect(getByText('Scaler.toml (OpenGRIS)')).toBeTruthy();
+		expect(getByText('Scaler.toml')).toBeTruthy();
 	});
 
 	it('calls onexportscalertoml when Scaler.toml button is clicked', async () => {
@@ -137,7 +137,7 @@ describe('Toolbar — Scaler.toml export button', () => {
 			props: makeToolbarProps({ showScalerTomlExport: true, onexportscalertoml }),
 		});
 		await fireEvent.click(getByRole('button', { name: /export diagram/i }));
-		await fireEvent.click(getByText('Scaler.toml (OpenGRIS)'));
+		await fireEvent.click(getByText('Scaler.toml'));
 		expect(onexportscalertoml).toHaveBeenCalledOnce();
 	});
 });
